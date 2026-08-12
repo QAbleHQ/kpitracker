@@ -1,0 +1,69 @@
+import { NextResponse } from 'next/server'
+import { pool } from '../../../../lib/db.js'
+import { withAuth } from '../../../../lib/withAuth.js'
+import { copyMilestoneTemplatesToAssignment } from '../../../../lib/milestones.js'
+
+const MAX_KPIS = 5
+const MAX_EMPLOYEES = 10
+
+export const PATCH = withAuth(
+  async (req, ctx, actor) => {
+    const { kpiIds, employeeIds } = await req.json()
+    const kIds = Array.isArray(kpiIds) ? [...new Set(kpiIds.map(Number))] : []
+    const eIds = Array.isArray(employeeIds) ? [...new Set(employeeIds.map(Number))] : []
+
+    if (kIds.length === 0 || eIds.length === 0) {
+      return NextResponse.json({ error: 'Select at least one KPI and one employee' }, { status: 400 })
+    }
+    if (kIds.length > MAX_KPIS) {
+      return NextResponse.json({ error: `You can select up to ${MAX_KPIS} KPIs` }, { status: 400 })
+    }
+    if (eIds.length > MAX_EMPLOYEES) {
+      return NextResponse.json({ error: `You can select up to ${MAX_EMPLOYEES} employees` }, { status: 400 })
+    }
+
+    const kpiResult =
+      actor.role === 'admin'
+        ? await pool.query('SELECT id FROM kpis WHERE id = ANY($1) AND kpi_type IS NULL', [kIds])
+        : await pool.query(
+            `SELECT id FROM kpis WHERE id = ANY($1) AND kpi_type IS NULL
+             AND (created_by = $2 OR id IN (SELECT kpi_id FROM kpi_assignments WHERE user_id = $2))`,
+            [kIds, actor.sub],
+          )
+    if (kpiResult.rows.length !== kIds.length) {
+      return NextResponse.json({ error: 'One or more KPIs not found' }, { status: 400 })
+    }
+
+    const targetResult =
+      actor.role === 'admin'
+        ? await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role IN ('employee', 'leader')", [eIds])
+        : actor.role === 'manager'
+          ? await pool.query(
+              `SELECT id FROM users WHERE id = ANY($1) AND (
+                 (role = 'leader' AND manager_id = $2)
+                 OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $2))
+               )`,
+              [eIds, actor.sub],
+            )
+          : await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role = 'employee' AND created_by = $2", [
+              eIds,
+              actor.sub,
+            ])
+    if (targetResult.rows.length !== eIds.length) {
+      return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
+    }
+
+    for (const kpiId of kIds) {
+      for (const employeeId of eIds) {
+        await pool.query('INSERT INTO kpi_assignments (kpi_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+          kpiId,
+          employeeId,
+        ])
+        await copyMilestoneTemplatesToAssignment(kpiId, employeeId)
+      }
+    }
+
+    return NextResponse.json({ message: 'Assigned', kpiCount: kIds.length, employeeCount: eIds.length })
+  },
+  { roles: ['leader', 'manager', 'admin'] },
+)

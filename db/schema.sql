@@ -1,0 +1,106 @@
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT,
+  role TEXT NOT NULL DEFAULT 'employee' CHECK (role IN ('admin', 'manager', 'leader', 'employee')),
+  project TEXT,
+  leader_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  manager_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_users_leader_id ON users(leader_id);
+CREATE INDEX IF NOT EXISTS idx_users_manager_id ON users(manager_id);
+CREATE INDEX IF NOT EXISTS idx_users_created_by ON users(created_by);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+
+CREATE TABLE IF NOT EXISTS otps (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_otps_user_id ON otps(user_id);
+
+CREATE TABLE IF NOT EXISTS skills (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('soft', 'hard')),
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_skills_user_id ON skills(user_id);
+CREATE INDEX IF NOT EXISTS idx_skills_created_by ON skills(created_by);
+
+CREATE TABLE IF NOT EXISTS kpis (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  skill_id INTEGER REFERENCES skills(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  kpi_type TEXT CHECK (kpi_type IN ('soft', 'hard')),
+  start_date DATE,
+  end_date DATE,
+  status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'done')),
+  progress_percent SMALLINT NOT NULL DEFAULT 0 CHECK (progress_percent BETWEEN 0 AND 100),
+  notes TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_kpis_user_id ON kpis(user_id);
+CREATE INDEX IF NOT EXISTS idx_kpis_skill_id ON kpis(skill_id);
+CREATE INDEX IF NOT EXISTS idx_kpis_kpi_type ON kpis(kpi_type);
+
+CREATE TABLE IF NOT EXISTS milestones (
+  id SERIAL PRIMARY KEY,
+  kpi_id INTEGER NOT NULL REFERENCES kpis(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  progress_percent SMALLINT NOT NULL DEFAULT 0 CHECK (progress_percent BETWEEN 0 AND 100),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_milestones_kpi_id ON milestones(kpi_id);
+
+-- user_id NULL = template milestone (defined by the leader on the KPI itself);
+-- user_id set = one employee's own independent copy/progress on that milestone.
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS source_milestone_id INTEGER REFERENCES milestones(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_milestones_user_id ON milestones(user_id);
+CREATE INDEX IF NOT EXISTS idx_milestones_source_milestone_id ON milestones(source_milestone_id);
+
+CREATE TABLE IF NOT EXISTS kpi_assignments (
+  kpi_id INTEGER NOT NULL REFERENCES kpis(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (kpi_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_kpi_assignments_user_id ON kpi_assignments(user_id);
+
+-- Per-employee progress tracking: each assignee tracks their own status/progress/notes
+-- independently, even when the same KPI is assigned to multiple employees.
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'not_started'
+  CHECK (status IN ('not_started', 'in_progress', 'done'));
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS progress_percent SMALLINT NOT NULL DEFAULT 0
+  CHECK (progress_percent BETWEEN 0 AND 100);
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS notes TEXT;
+
+CREATE TABLE IF NOT EXISTS kpi_comments (
+  id SERIAL PRIMARY KEY,
+  kpi_id INTEGER NOT NULL REFERENCES kpis(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_kpi_comments_kpi_id ON kpi_comments(kpi_id);
+
+-- subject_user_id identifies whose thread this comment belongs to (the employee being
+-- discussed), separate from user_id (who authored the message) -- so each employee on a
+-- shared KPI gets their own private thread with the leader/manager.
+ALTER TABLE kpi_comments ADD COLUMN IF NOT EXISTS subject_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_kpi_comments_subject_user_id ON kpi_comments(subject_user_id);

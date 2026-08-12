@@ -1,0 +1,23 @@
+{
+  "name": "kpi-progress-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "db:migrate": "node db/migrate.js",
+    "db:seed": "node db/seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "jose": "^5.9.6",
+    "next": "^14.2.15",
+    "pg": "^8.12.0",
+    "postmark": "^4.0.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

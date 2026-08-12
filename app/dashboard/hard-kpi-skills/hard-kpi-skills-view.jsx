@@ -1,0 +1,359 @@
+'use client'
+
+import { useState, useCallback, useEffect } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
+import Toast from '../toast.jsx'
+import AssigneeCountBadge from '../assignee-count-badge.jsx'
+
+const MAX_BULK_ITEMS = 5
+const MAX_BULK_EMPLOYEES = 10
+
+function BulkAssignModal({ items, employees, onClose, onSaved }) {
+  const [selectedIds, setSelectedIds] = useState(new Set())
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const itemIds = items.map((k) => k.id)
+
+  function toggle(id) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else if (next.size < MAX_BULK_EMPLOYEES) {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  async function handleSave() {
+    if (selectedIds.size === 0) {
+      setError('Select at least one employee')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch('/api/hard-kpi-skills/bulk-assign', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kpiIds: itemIds, employeeIds: Array.from(selectedIds) }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Failed to assign')
+      onSaved(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>
+            Bulk assign <span className="modal-header-count">{itemIds.length} items</span>
+          </h3>
+          <button type="button" className="modal-close-icon" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <p className="kpi-meta">
+          Select up to {MAX_BULK_EMPLOYEES} employees ({selectedIds.size}/{MAX_BULK_EMPLOYEES} selected):
+        </p>
+        {employees.length === 0 ? (
+          <p className="kpi-meta">No employees to assign yet.</p>
+        ) : (
+          <div className="assign-checklist">
+            {employees.map((e) => {
+              const assignedCount = items.filter((k) => k.assignees.some((a) => a.id === e.id)).length
+              const fullyAssigned = itemIds.length > 0 && assignedCount === itemIds.length
+              const checked = selectedIds.has(e.id)
+              const disabled = fullyAssigned || (!checked && selectedIds.size >= MAX_BULK_EMPLOYEES)
+              return (
+                <label key={e.id} className="assign-checkbox-row">
+                  <input type="checkbox" checked={checked} disabled={disabled} onChange={() => toggle(e.id)} />
+                  <span>{e.name || e.email}</span>
+                  {fullyAssigned ? (
+                    <span className="kpi-meta"> · already assigned</span>
+                  ) : assignedCount > 0 ? (
+                    <span className="kpi-meta">
+                      {' '}
+                      · already on {assignedCount}/{itemIds.length}
+                    </span>
+                  ) : null}
+                </label>
+              )
+            })}
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="modal-footer">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" onClick={handleSave} disabled={saving || employees.length === 0}>
+            {saving ? 'Assigning...' : 'Assign'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function AssignControls({ item, employees, onDone }) {
+  const router = useRouter()
+  const [selectedIds, setSelectedIds] = useState(new Set(item.assignees.map((a) => a.id)))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  function toggle(id) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  async function handleSave() {
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/hard-kpi-skills/${item.id}/assign`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employeeIds: Array.from(selectedIds) }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Failed to assign')
+      router.refresh()
+      onDone()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (employees.length === 0) {
+    return (
+      <div className="assign-multi">
+        <p className="kpi-meta">No employees to assign yet.</p>
+        <button className="secondary" onClick={onDone}>
+          Close
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="assign-multi">
+      <p className="kpi-meta">Select everyone this applies to:</p>
+      <div className="assign-checklist">
+        {employees.map((e) => (
+          <label key={e.id} className="assign-checkbox-row">
+            <input type="checkbox" checked={selectedIds.has(e.id)} onChange={() => toggle(e.id)} />
+            <span>{e.name || e.email}</span>
+          </label>
+        ))}
+      </div>
+      <div className="kpi-controls">
+        <button onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+        <button className="secondary" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+function HardKpiSkillRow({ item, employees, onDeleted, checked, onToggle, checkboxDisabled }) {
+  const [assigning, setAssigning] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleDelete() {
+    if (!confirm(`Delete "${item.name}"?`)) return
+    setDeleting(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/hard-kpi-skills/${item.id}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Failed to delete')
+      onDeleted()
+    } catch (err) {
+      setError(err.message)
+      setDeleting(false)
+    }
+  }
+
+  if (assigning) {
+    return (
+      <tr>
+        <td colSpan={8}>
+          <AssignControls item={item} employees={employees} onDone={() => setAssigning(false)} />
+        </td>
+      </tr>
+    )
+  }
+
+  return (
+    <tr>
+      <td>
+        <input type="checkbox" checked={checked} disabled={checkboxDisabled} onChange={onToggle} />
+      </td>
+      <td>{item.name}</td>
+      <td>
+        <AssigneeCountBadge assignees={item.assignees} />
+      </td>
+      <td>{item.description || '—'}</td>
+      <td>{item.start_date ? item.start_date.slice(0, 10) : '—'}</td>
+      <td>{item.end_date ? item.end_date.slice(0, 10) : '—'}</td>
+      <td>{item.assignees.length > 0 ? <span className="badge">avg {item.avgProgress}%</span> : '—'}</td>
+      <td className="actions-cell">
+        <Link href={`/dashboard/kpis/${item.id}`}>
+          <button type="button" className="secondary">
+            View
+          </button>
+        </Link>
+        <button className="secondary" onClick={() => setAssigning(true)}>
+          Assign
+        </button>
+        <Link href={`/dashboard/hard-kpi-skills/${item.id}/edit`}>
+          <button type="button" className="secondary">
+            Edit
+          </button>
+        </Link>
+        <button className="secondary" onClick={handleDelete} disabled={deleting}>
+          {deleting ? 'Deleting...' : 'Delete'}
+        </button>
+        {error && <p className="error">{error}</p>}
+      </td>
+    </tr>
+  )
+}
+
+export default function HardKpiSkillsView({ items, employees }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const [toast, setToast] = useState(null)
+  const [selectedItemIds, setSelectedItemIds] = useState(new Set())
+  const [bulkModalOpen, setBulkModalOpen] = useState(false)
+
+  useEffect(() => {
+    const message = searchParams.get('toast')
+    if (message) {
+      setToast({ message, type: searchParams.get('toastType') || 'success' })
+      router.replace('/dashboard/hard-kpi-skills', { scroll: false })
+    }
+  }, [searchParams, router])
+
+  const dismissToast = useCallback(() => setToast(null), [])
+
+  function handleDeleted() {
+    setToast({ message: 'Deleted successfully', type: 'success' })
+    router.refresh()
+  }
+
+  function toggleItemSelection(id) {
+    setSelectedItemIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else if (next.size < MAX_BULK_ITEMS) {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  function handleBulkAssigned(data) {
+    setBulkModalOpen(false)
+    setSelectedItemIds(new Set())
+    setToast({
+      message: `Assigned ${data.kpiCount} item${data.kpiCount === 1 ? '' : 's'} to ${data.employeeCount} employee${data.employeeCount === 1 ? '' : 's'}`,
+      type: 'success',
+    })
+    router.refresh()
+  }
+
+  return (
+    <div>
+      <div className="content-header">
+        <h1>Hard KPI Skill</h1>
+        <Link href="/dashboard/hard-kpi-skills/new" className="btn-link">
+          <button type="button">+ Create</button>
+        </Link>
+      </div>
+      {selectedItemIds.size > 0 && (
+        <div className="table-toolbar">
+          <p className="kpi-meta">
+            {selectedItemIds.size}/{MAX_BULK_ITEMS} items selected
+          </p>
+          <div className="kpi-controls">
+            <button type="button" onClick={() => setBulkModalOpen(true)}>
+              Bulk assign ({selectedItemIds.size})
+            </button>
+            <button type="button" className="secondary" onClick={() => setSelectedItemIds(new Set())}>
+              Clear selection
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Assigned to</th>
+              <th>Description</th>
+              <th>Start Date</th>
+              <th>End Date</th>
+              <th>Progress</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <HardKpiSkillRow
+                key={item.id}
+                item={item}
+                employees={employees}
+                onDeleted={handleDeleted}
+                checked={selectedItemIds.has(item.id)}
+                onToggle={() => toggleItemSelection(item.id)}
+                checkboxDisabled={!selectedItemIds.has(item.id) && selectedItemIds.size >= MAX_BULK_ITEMS}
+              />
+            ))}
+            {items.length === 0 && (
+              <tr>
+                <td colSpan={8}>Nothing yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {bulkModalOpen && (
+        <BulkAssignModal
+          items={items.filter((item) => selectedItemIds.has(item.id))}
+          employees={employees}
+          onClose={() => setBulkModalOpen(false)}
+          onSaved={handleBulkAssigned}
+        />
+      )}
+      <Toast toast={toast} onDone={dismissToast} />
+    </div>
+  )
+}
