@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { pool } from '../../../../lib/db.js'
 import { verifyOtpHash, MAX_ATTEMPTS } from '../../../../lib/otp.js'
-import { signSession, SESSION_COOKIE } from '../../../../lib/auth.js'
+import { signSession, SESSION_COOKIE, isSecureCookie } from '../../../../lib/auth.js'
 
 function isValidEmail(email) {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -23,12 +23,12 @@ export async function POST(req) {
 
     const otpResult = await pool.query(
       `SELECT id, code_hash, expires_at, attempts FROM otps
-       WHERE user_id = $1 AND consumed_at IS NULL
+       WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > now()
        ORDER BY created_at DESC LIMIT 1`,
       [user.id],
     )
     const otp = otpResult.rows[0]
-    if (!otp || new Date(otp.expires_at) < new Date()) {
+    if (!otp) {
       return NextResponse.json({ error: 'Invalid or expired code' }, { status: 400 })
     }
 
@@ -50,7 +50,7 @@ export async function POST(req) {
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie(req),
       path: '/',
       maxAge: 60 * 60 * 24 * 7,
     })
