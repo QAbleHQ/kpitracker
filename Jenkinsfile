@@ -122,26 +122,27 @@ EOF
           }
 
           write_nginx_site() {
-            cat > "${NGINX_SITE}" <<EOF
-include /etc/nginx/kpitracker-upstream.conf;
-
-server {
-    listen ${PUBLIC_PORT};
-    server_name _;
-
-    location / {
-        proxy_pass http://kpitracker_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 60s;
-    }
-}
-EOF
+            # Quoted lines so bash set -u does not expand nginx $host / $scheme vars
+            {
+              echo 'include /etc/nginx/kpitracker-upstream.conf;'
+              echo ''
+              echo 'server {'
+              echo "    listen ${PUBLIC_PORT};"
+              echo '    server_name _;'
+              echo ''
+              echo '    location / {'
+              echo '        proxy_pass http://kpitracker_backend;'
+              echo '        proxy_http_version 1.1;'
+              echo '        proxy_set_header Host $host;'
+              echo '        proxy_set_header X-Real-IP $remote_addr;'
+              echo '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;'
+              echo '        proxy_set_header X-Forwarded-Proto $scheme;'
+              echo '        proxy_set_header Upgrade $http_upgrade;'
+              echo '        proxy_set_header Connection "upgrade";'
+              echo '        proxy_read_timeout 60s;'
+              echo '    }'
+              echo '}'
+            } > "${NGINX_SITE}"
             ln -sfn "${NGINX_SITE}" "${NGINX_LINK}"
           }
 
