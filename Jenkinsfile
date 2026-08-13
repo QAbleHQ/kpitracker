@@ -149,7 +149,14 @@ EOF
           kill_port() {
             local port="$1"
             local pids
-            pids="$(ss -tlnp | grep ":${port} " | grep -oP 'pid=\K[0-9]+' | sort -u || true)"
+            pids="$(ss -tlnp | grep ":${port} " | awk '{
+              s=$0
+              while ((i=index(s, "pid=")) > 0) {
+                s=substr(s, i+4)
+                split(s, a, ",")
+                print a[1]+0
+              }
+            }' | sort -u || true)"
             if [[ -n "${pids}" ]]; then
               echo "Stopping PIDs on port ${port}: ${pids}"
               # shellcheck disable=SC2086
