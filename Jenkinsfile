@@ -146,13 +146,22 @@ EOF
             ln -sfn "${NGINX_SITE}" "${NGINX_LINK}"
           }
 
+          kill_port() {
+            local port="$1"
+            local pids
+            pids="$(ss -tlnp | grep ":${port} " | grep -oP 'pid=\K[0-9]+' | sort -u || true)"
+            if [[ -n "${pids}" ]]; then
+              echo "Stopping PIDs on port ${port}: ${pids}"
+              # shellcheck disable=SC2086
+              kill -9 ${pids} >/dev/null 2>&1 || true
+            fi
+          }
+
           stop_slot() {
             local slot="$1"
             local port
             port="$(slot_port "${slot}")"
-            if command -v fuser >/dev/null 2>&1; then
-              fuser -k -9 "${port}/tcp" >/dev/null 2>&1 || true
-            fi
+            kill_port "${port}"
             rm -f "${LOG_DIR}/${slot}.pid"
           }
 
@@ -230,14 +239,17 @@ EOF
             write_upstream "${TARGET_PORT}"
             write_nginx_site
             nginx -t
-            if command -v fuser >/dev/null 2>&1; then
-              fuser -k -9 "${PUBLIC_PORT}/tcp" >/dev/null 2>&1 || true
-            fi
+            kill_port "${PUBLIC_PORT}"
             sleep 1
             nginx -s reload || nginx
             if ! ss -tlnp | grep ":${PUBLIC_PORT} " | grep -q nginx; then
               sleep 1
               nginx -s reload || true
+            fi
+            if ! ss -tlnp | grep ":${PUBLIC_PORT} " | grep -q nginx; then
+              echo "ERROR: nginx did not bind public port ${PUBLIC_PORT}"
+              ss -tlnp | grep ":${PUBLIC_PORT} " || true
+              exit 1
             fi
           fi
 
