@@ -7,12 +7,14 @@ pipeline {
   }
 
   environment {
-    APP_DIR  = '/root/devops/kpi/kpitracker'
-    APP_PORT = '3001'
-    LOG_DIR  = '/var/log/kpitracker'
-    LOG_FILE = '/var/log/kpitracker/app.log'
-    GIT_REPO = 'https://github.com/QAbleHQ/kpitracker.git'
-    GIT_BRANCH = 'main'
+    APP_DIR      = '/root/devops/kpi/kpitracker'
+    RELEASES_DIR = '/root/devops/kpi/releases'
+    PUBLIC_PORT  = '3001'
+    BLUE_PORT    = '3101'
+    GREEN_PORT   = '3102'
+    LOG_DIR      = '/var/log/kpitracker'
+    GIT_REPO     = 'https://github.com/QAbleHQ/kpitracker.git'
+    GIT_BRANCH   = 'main'
   }
 
   stages {
@@ -35,6 +37,7 @@ pipeline {
             test -f .env || { echo "ERROR: .env missing at ${APP_DIR}/.env — create it on the server first"; exit 1; }
 
             cp .env .env.local
+            command -v rsync >/dev/null || apt-get install -y rsync
             npm ci
             npm run db:migrate
           '''
@@ -53,51 +56,215 @@ pipeline {
       }
     }
 
-    stage('Restart') {
+    stage('Blue-Green Deploy') {
       steps {
-        dir("${APP_DIR}") {
-          sh '''#!/usr/bin/env bash
-            set -euo pipefail
-            mkdir -p "${LOG_DIR}"
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
 
-            if command -v fuser >/dev/null 2>&1; then
-              fuser -k -9 "${APP_PORT}/tcp" || true
+          NGINX_SITE="/etc/nginx/sites-available/kpitracker"
+          NGINX_LINK="/etc/nginx/sites-enabled/kpitracker"
+          UPSTREAM_FILE="/etc/nginx/kpitracker-upstream.conf"
+          ACTIVE_FILE="${LOG_DIR}/active_slot"
+          HEALTH_PATH="/login"
+
+          mkdir -p "${LOG_DIR}" "${RELEASES_DIR}/blue" "${RELEASES_DIR}/green"
+
+          slot_port() {
+            case "$1" in
+              blue) echo "${BLUE_PORT}" ;;
+              green) echo "${GREEN_PORT}" ;;
+              *) echo "unknown slot: $1" >&2; exit 1 ;;
+            esac
+          }
+
+          healthy() {
+            curl -fsS --max-time 3 "$1" >/dev/null 2>&1
+          }
+
+          wait_healthy() {
+            local url="$1"
+            local label="$2"
+            local i
+            for i in $(seq 1 40); do
+              if healthy "${url}"; then
+                echo "${label} is healthy: ${url}"
+                return 0
+              fi
+              sleep 1
+            done
+            echo "ERROR: ${label} failed health check: ${url}"
+            return 1
+          }
+
+          current_active() {
+            if [[ -f "${ACTIVE_FILE}" ]]; then
+              cat "${ACTIVE_FILE}"
+              return 0
             fi
-            sleep 2
+            if grep -q ":${BLUE_PORT}" "${UPSTREAM_FILE}" 2>/dev/null; then
+              echo blue
+              return 0
+            fi
+            if grep -q ":${GREEN_PORT}" "${UPSTREAM_FILE}" 2>/dev/null; then
+              echo green
+              return 0
+            fi
+            echo none
+          }
+
+          write_upstream() {
+            local port="$1"
+            cat > "${UPSTREAM_FILE}" <<EOF
+upstream kpitracker_backend {
+    server 127.0.0.1:${port};
+}
+EOF
+          }
+
+          write_nginx_site() {
+            cat > "${NGINX_SITE}" <<EOF
+include /etc/nginx/kpitracker-upstream.conf;
+
+server {
+    listen ${PUBLIC_PORT};
+    server_name _;
+
+    location / {
+        proxy_pass http://kpitracker_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 60s;
+    }
+}
+EOF
+            ln -sfn "${NGINX_SITE}" "${NGINX_LINK}"
+          }
+
+          stop_slot() {
+            local slot="$1"
+            local port
+            port="$(slot_port "${slot}")"
+            if command -v fuser >/dev/null 2>&1; then
+              fuser -k -9 "${port}/tcp" >/dev/null 2>&1 || true
+            fi
+            rm -f "${LOG_DIR}/${slot}.pid"
+          }
+
+          start_slot() {
+            local slot="$1"
+            local port release_dir
+            port="$(slot_port "${slot}")"
+            release_dir="${RELEASES_DIR}/${slot}"
+
+            echo "Syncing build → ${release_dir}"
+            rsync -a --delete \
+              --exclude '.git/' \
+              --exclude 'kpitracker.log' \
+              "${APP_DIR}/" "${release_dir}/"
+
+            stop_slot "${slot}"
+            sleep 1
 
             export BUILD_ID=dontKillMe
             export JENKINS_NODE_COOKIE=dontKillMe
 
-            set -a
-            source .env
-            set +a
+            (
+              cd "${release_dir}"
+              set -a
+              source .env
+              set +a
+              export NODE_ENV=production
+              export HOSTNAME=127.0.0.1
+              export PORT="${port}"
+              nohup setsid npx next start -H 127.0.0.1 -p "${port}" \
+                > "${LOG_DIR}/${slot}.log" 2>&1 < /dev/null &
+              echo $! > "${LOG_DIR}/${slot}.pid"
+            )
 
-            nohup setsid npm start > "${LOG_FILE}" 2>&1 < /dev/null &
-            echo $! > "${LOG_DIR}/app.pid"
+            if ! wait_healthy "http://127.0.0.1:${port}${HEALTH_PATH}" "${slot} (port ${port})"; then
+              echo "---- ${slot} log ----"
+              tail -n 80 "${LOG_DIR}/${slot}.log" || true
+              exit 1
+            fi
+          }
 
-            for i in $(seq 1 30); do
-              if curl -fsS "http://127.0.0.1:${APP_PORT}/login" >/dev/null 2>&1; then
-                echo "kpitracker is up on port ${APP_PORT}"
-                exit 0
-              fi
+          echo "=== kpitracker blue-green deploy ==="
+          test -f "${APP_DIR}/.env" || { echo "ERROR: ${APP_DIR}/.env missing"; exit 1; }
+          test -d "${APP_DIR}/.next" || { echo "ERROR: build output missing (${APP_DIR}/.next)"; exit 1; }
+          command -v nginx >/dev/null || { echo "ERROR: nginx is required"; exit 1; }
+
+          ACTIVE="$(current_active)"
+          if [[ "${ACTIVE}" == "blue" ]]; then
+            TARGET=green
+          elif [[ "${ACTIVE}" == "green" ]]; then
+            TARGET=blue
+          else
+            TARGET=blue
+          fi
+          TARGET_PORT="$(slot_port "${TARGET}")"
+
+          echo "Active slot: ${ACTIVE}"
+          echo "Deploying to: ${TARGET} (127.0.0.1:${TARGET_PORT})"
+
+          start_slot "${TARGET}"
+
+          PUBLIC_HAS_NGINX=false
+          if ss -tlnp | grep -q ":${PUBLIC_PORT} " && ss -tlnp | grep ":${PUBLIC_PORT} " | grep -q nginx; then
+            PUBLIC_HAS_NGINX=true
+          fi
+
+          if [[ "${PUBLIC_HAS_NGINX}" == "true" ]]; then
+            echo "Switching nginx upstream → ${TARGET_PORT}"
+            write_upstream "${TARGET_PORT}"
+            write_nginx_site
+            nginx -t
+            nginx -s reload
+          else
+            echo "First cutover: moving public port ${PUBLIC_PORT} to nginx"
+            write_upstream "${TARGET_PORT}"
+            write_nginx_site
+            nginx -t
+            if command -v fuser >/dev/null 2>&1; then
+              fuser -k -9 "${PUBLIC_PORT}/tcp" >/dev/null 2>&1 || true
+            fi
+            sleep 1
+            nginx -s reload || nginx
+            if ! ss -tlnp | grep ":${PUBLIC_PORT} " | grep -q nginx; then
               sleep 1
-            done
+              nginx -s reload || true
+            fi
+          fi
 
-            echo "App failed to become healthy. Last log lines:"
-            tail -n 80 "${LOG_FILE}" || true
+          if ! wait_healthy "http://127.0.0.1:${PUBLIC_PORT}${HEALTH_PATH}" "public port ${PUBLIC_PORT}"; then
+            echo "Public health check failed; leaving new slot running for debug"
             exit 1
-          '''
-        }
+          fi
+
+          echo "${TARGET}" > "${ACTIVE_FILE}"
+
+          if [[ "${ACTIVE}" != "none" && "${ACTIVE}" != "${TARGET}" ]]; then
+            echo "Stopping old slot: ${ACTIVE}"
+            sleep 2
+            stop_slot "${ACTIVE}"
+          fi
+
+          echo "Deployed ${TARGET} behind http://0.0.0.0:${PUBLIC_PORT} → 127.0.0.1:${TARGET_PORT}"
+        '''
       }
     }
   }
 
   post {
     success {
-      echo "Deployed ${GIT_BRANCH} → http://208.87.133.122:${APP_PORT}"
+      echo "Blue-green deployed ${GIT_BRANCH} → http://208.87.133.122:${PUBLIC_PORT}"
     }
     failure {
-      echo 'Deploy failed. Check this build console and /var/log/kpitracker/app.log'
+      echo 'Deploy failed. Check this build console and /var/log/kpitracker/{blue,green}.log'
     }
   }
 }
