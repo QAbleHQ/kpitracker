@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { pool } from '../../../../lib/db.js'
 import { verifyOtpHash, MAX_ATTEMPTS } from '../../../../lib/otp.js'
 import { signSession, SESSION_COOKIE, isSecureCookie } from '../../../../lib/auth.js'
+import { logActivity } from '../../../../lib/activity.js'
 
 function isValidEmail(email) {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -43,6 +44,7 @@ export async function POST(req) {
     }
 
     await pool.query('UPDATE otps SET consumed_at = now() WHERE id = $1', [otp.id])
+    await logActivity({ userId: user.id, action: 'login', description: 'Logged in' })
 
     const token = await signSession({ sub: user.id, email: normalizedEmail, role: user.role })
 

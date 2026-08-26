@@ -12,23 +12,44 @@ export default async function AssignmentsPage() {
   if (!user) redirect('/login')
   if (!['leader', 'manager', 'admin'].includes(user.role)) redirect('/dashboard')
 
-  const scoped = user.role === 'leader'
+  const isLeader = user.role === 'leader'
+  const isManager = user.role === 'manager'
 
-  const totalResult = await pool.query(
-    `SELECT COUNT(*) FROM kpis k ${scoped ? 'WHERE k.created_by = $1' : ''}`,
-    scoped ? [user.id] : [],
-  )
+  // A leader sees KPIs they created; a manager sees their leaders' KPIs plus their own;
+  // an admin sees everything. This mirrors the scoping used on the Employees page.
+  const totalWhere = isLeader
+    ? 'WHERE k.created_by = $1'
+    : isManager
+      ? `WHERE k.created_by = $1 OR k.created_by IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1)`
+      : ''
+  const totalParams = isLeader || isManager ? [user.id] : []
+
+  const totalResult = await pool.query(`SELECT COUNT(*) FROM kpis k ${totalWhere}`, totalParams)
   const totalKpis = Number(totalResult.rows[0].count)
 
+  // Rows are scoped by the assignee's own place in the org, not by who created the KPI, so a
+  // leader/manager sees assignments on shared KPIs too, not just ones they personally made.
+  const rowsWhere = isLeader
+    ? 'WHERE k.created_by = $1'
+    : isManager
+      ? `WHERE (u.role = 'leader' AND u.manager_id = $1)
+            OR (u.role = 'employee' AND u.leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))`
+      : ''
+  const rowsParams = isLeader || isManager ? [user.id] : []
+
   const rowsResult = await pool.query(
-    `SELECT k.id AS kpi_id, k.name AS kpi_name, ka.status, ka.progress_percent,
-            u.id AS employee_id, u.name AS employee_name, u.email AS employee_email
+    `SELECT k.id AS kpi_id, k.name AS kpi_name, k.kpi_type, ka.status, ka.progress_percent,
+            u.id AS employee_id, u.name AS employee_name, u.email AS employee_email, u.role AS employee_role,
+            l.id AS leader_id, l.name AS leader_name, l.email AS leader_email,
+            m.id AS manager_id, m.name AS manager_name, m.email AS manager_email
      FROM kpis k
      JOIN kpi_assignments ka ON ka.kpi_id = k.id
      JOIN users u ON u.id = ka.user_id
-     ${scoped ? 'WHERE k.created_by = $1' : ''}
-     ORDER BY u.name, k.name`,
-    scoped ? [user.id] : [],
+     LEFT JOIN users l ON l.id = u.leader_id
+     LEFT JOIN users m ON m.id = u.manager_id
+     ${rowsWhere}
+     ORDER BY COALESCE(l.name, m.name, u.name), u.name, k.name`,
+    rowsParams,
   )
 
   return <AssignmentsView rows={rowsResult.rows} totalKpis={totalKpis} />

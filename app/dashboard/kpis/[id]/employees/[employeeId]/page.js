@@ -24,7 +24,25 @@ export default async function AssigneeDetailPage({ params }) {
   const kpi = kpiResult.rows[0]
   if (!kpi) notFound()
 
-  const allowed = user.role === 'admin' || user.role === 'manager' || kpi.created_by === user.id
+  let allowed = user.role === 'admin' || kpi.created_by === user.id
+  if (!allowed && user.role === 'manager') {
+    // A manager only has oversight of employees in their own hierarchy -- never another
+    // manager's team just because they're "a manager".
+    const scopeResult = await pool.query(
+      `SELECT 1 FROM users WHERE id = $1 AND (
+         (role = 'leader' AND manager_id = $2)
+         OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $2))
+       )`,
+      [employeeId, user.id],
+    )
+    allowed = scopeResult.rows.length > 0
+  }
+  if (!allowed && user.role === 'leader') {
+    // A leader can also view any of their own direct reports' threads, even on a shared KPI
+    // they didn't personally create.
+    const employeeResult = await pool.query('SELECT leader_id FROM users WHERE id = $1', [employeeId])
+    allowed = employeeResult.rows[0]?.leader_id === user.id
+  }
   if (!allowed) notFound()
 
   const assignmentResult = await pool.query(

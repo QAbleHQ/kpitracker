@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '../../../route-progress.jsx'
 import Link from 'next/link'
 import MilestonesManager from '../../kpis/milestones-manager.jsx'
+import SkillNameField from '../../skill-name-field.jsx'
+import { HARD_SKILL_OPTIONS } from '../../skill-options.js'
 
 export default function NewHardKpiSkillForm() {
   const router = useRouter()
@@ -69,21 +71,15 @@ export default function NewHardKpiSkillForm() {
       </div>
       <div className="card">
         <form className="assign-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+          <SkillNameField options={HARD_SKILL_OPTIONS} value={name} onChange={setName} disabled={saving} />
           <input
             type="text"
             placeholder="Description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           <div className="kpi-controls" style={{ gridColumn: 'span 2' }}>
             <button type="submit" disabled={saving}>
               {saving ? 'Creating...' : 'Create'}

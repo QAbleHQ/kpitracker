@@ -14,7 +14,7 @@ async function loadSoftKpiSkill(id, actor) {
 }
 
 function isValidDate(value) {
-  return value == null || value === '' || !Number.isNaN(new Date(value).getTime())
+  return typeof value === 'string' && value !== '' && !Number.isNaN(new Date(value).getTime())
 }
 
 export const PATCH = withAuth(
@@ -30,7 +30,7 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'name is required' }, { status: 400 })
     }
     if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      return NextResponse.json({ error: 'Invalid date' }, { status: 400 })
+      return NextResponse.json({ error: 'Start date and end date are required' }, { status: 400 })
     }
 
     const result = await pool.query(

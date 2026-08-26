@@ -1,23 +1,120 @@
-export default function ManagerView({ user, leaders }) {
+import { AnimatedBar, RadialProgress } from './animated-progress.jsx'
+
+const MODULE_LABELS = { general: 'KPIs', soft: 'Soft KPI Skill', hard: 'Hard KPI Skill' }
+
+function ModuleBadges({ modules }) {
+  const active = Object.entries(modules).filter(([, m]) => m.count > 0)
+  if (active.length === 0) {
+    return <p className="kpi-meta">No KPIs assigned</p>
+  }
+  return (
+    <div className="module-badges">
+      {active.map(([key, m]) => (
+        <span key={key} className={`module-badge module-badge-${key}`}>
+          {MODULE_LABELS[key]} &middot; {m.avg}% ({m.count})
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function TopEmployees({ employees }) {
+  if (employees.length === 0) return null
+  return (
+    <div className="card top-employees-card">
+      <h3>Top 10 Employees</h3>
+      <div className="leaderboard">
+        {employees.map((employee, index) => (
+          <div className="leaderboard-row" key={employee.id}>
+            <span className={`leaderboard-rank${index < 3 ? ` leaderboard-rank-${index + 1}` : ''}`}>
+              {index + 1}
+            </span>
+            <div className="leaderboard-info">
+              <div className="kpi-title">{employee.name || employee.email}</div>
+              <div className="kpi-meta">
+                {employee.leaderName} &middot; {employee.project || 'No project'}
+              </div>
+            </div>
+            <div className="leaderboard-progress">
+              <AnimatedBar value={employee.avgProgress} />
+              <span className="leaderboard-percent">{employee.avgProgress}%</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export default function ManagerView({ user, leaders, totals, topEmployees }) {
   return (
     <div>
       <div className="content-header">
-        <h1>Org overview</h1>
+        <h1>Dashboard</h1>
         <p className="kpi-meta">{user.email}</p>
       </div>
+
+      <div className="stat-grid">
+        <div className="stat-tile">
+          <span className="stat-value">{totals.leaderCount}</span>
+          <span className="stat-label">Leaders</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-value">{totals.employeeCount}</span>
+          <span className="stat-label">Employees</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-value">{totals.modules.general.count}</span>
+          <span className="stat-label">KPIs</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-value">{totals.modules.soft.count}</span>
+          <span className="stat-label">Soft KPI Skill</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-value">{totals.modules.hard.count}</span>
+          <span className="stat-label">Hard KPI Skill</span>
+        </div>
+        <div className="stat-tile stat-tile-radial">
+          <RadialProgress value={totals.avgProgress} size={56} strokeWidth={5} />
+          <span className="stat-label">Overall progress</span>
+        </div>
+      </div>
+
+      <TopEmployees employees={topEmployees} />
+
+      <h3 className="section-heading">By leader</h3>
+
       {leaders.map((leader) => (
-        <div className="card" key={leader.id}>
-          <h3>{leader.name || leader.email}</h3>
+        <div className="card leader-card" key={leader.id}>
+          <div className="leader-card-header">
+            <div>
+              <h3>
+                <span className="name-tag name-tag-leader">{leader.name || leader.email}</span>
+              </h3>
+              <p className="kpi-meta">
+                {leader.employeeCount} employee{leader.employeeCount === 1 ? '' : 's'} &middot; {leader.kpiCount} KPI
+                {leader.kpiCount === 1 ? '' : 's'}
+              </p>
+              <ModuleBadges modules={leader.modules} />
+            </div>
+            <RadialProgress value={leader.avgProgress} size={64} strokeWidth={6} />
+          </div>
+
           {leader.employees.map((employee) => (
             <div className="kpi-row" key={employee.id}>
-              <div className="kpi-title">{employee.name || employee.email}</div>
+              <div className="kpi-title">
+                <span className="name-tag name-tag-employee">{employee.name || employee.email}</span>
+              </div>
               <div className="kpi-meta">
-                {employee.project || 'No project'} · {employee.kpiCount} KPIs
+                {employee.project || 'No project'} &middot; {employee.kpiCount} KPI
+                {employee.kpiCount === 1 ? '' : 's'}
               </div>
-              <div className="progress-bar">
-                <div className="progress-bar-fill" style={{ width: `${employee.avgProgress}%` }} />
+              <AnimatedBar value={employee.avgProgress} />
+              <div className="kpi-controls">
+                <span className="badge">{employee.avgProgress}% avg progress</span>
               </div>
-              <span className="badge">{employee.avgProgress}% avg progress</span>
+              <ModuleBadges modules={employee.modules} />
             </div>
           ))}
           {leader.employees.length === 0 && <p className="kpi-meta">No employees yet.</p>}

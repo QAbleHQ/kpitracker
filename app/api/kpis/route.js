@@ -21,8 +21,17 @@ export const GET = withAuth(async (req, ctx, actor) => {
       `${KPI_SELECT} WHERE k.id IN (SELECT kpi_id FROM kpi_assignments WHERE user_id = $1) ORDER BY k.created_at`,
       [actor.sub],
     )
-  } else if (actor.role === 'manager' || actor.role === 'admin') {
+  } else if (actor.role === 'admin') {
     result = await pool.query(`${KPI_SELECT} WHERE k.kpi_type IS NULL ORDER BY k.created_at`)
+  } else if (actor.role === 'manager') {
+    // A manager sees their own KPIs plus any their own leaders created -- never another
+    // manager's team's KPIs.
+    result = await pool.query(
+      `${KPI_SELECT} WHERE k.kpi_type IS NULL
+       AND (k.created_by = $1 OR k.created_by IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))
+       ORDER BY k.created_at`,
+      [actor.sub],
+    )
   } else {
     result = await pool.query(`${KPI_SELECT} WHERE k.created_by = $1 AND k.kpi_type IS NULL ORDER BY k.created_at DESC`, [
       actor.sub,
@@ -32,7 +41,7 @@ export const GET = withAuth(async (req, ctx, actor) => {
 })
 
 function isValidDate(value) {
-  return value == null || value === '' || !Number.isNaN(new Date(value).getTime())
+  return typeof value === 'string' && value !== '' && !Number.isNaN(new Date(value).getTime())
 }
 
 export const POST = withAuth(
@@ -42,7 +51,7 @@ export const POST = withAuth(
       return NextResponse.json({ error: 'name is required' }, { status: 400 })
     }
     if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      return NextResponse.json({ error: 'Invalid date' }, { status: 400 })
+      return NextResponse.json({ error: 'Start date and end date are required' }, { status: 400 })
     }
 
     const result = await pool.query(

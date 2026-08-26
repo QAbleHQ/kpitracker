@@ -7,7 +7,7 @@ export default async function HardKpiSkillsPage() {
   const session = await getSession()
   if (!session) redirect('/login')
 
-  const userResult = await pool.query('SELECT id, role FROM users WHERE id = $1', [session.sub])
+  const userResult = await pool.query('SELECT id, role, manager_id FROM users WHERE id = $1', [session.sub])
   const user = userResult.rows[0]
   if (!user) redirect('/login')
   if (!['leader', 'manager', 'admin'].includes(user.role)) redirect('/dashboard')
@@ -23,14 +23,25 @@ export default async function HardKpiSkillsPage() {
          WHERE k.kpi_type = 'hard'
          ORDER BY k.created_at DESC`,
       )
-    : await pool.query(
-        `SELECT k.id, k.name, k.description,
-                to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
-                k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
-         FROM kpis k
-         WHERE k.created_by = $1 AND k.kpi_type = 'hard' ORDER BY k.created_at DESC`,
-        [user.id],
-      )
+    : user.role === 'leader'
+      ? await pool.query(
+          // A leader sees their own items plus every item their manager created, so they can
+          // assign the manager's items down to their own employees too.
+          `SELECT k.id, k.name, k.description,
+                  to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
+                  k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
+           FROM kpis k
+           WHERE (k.created_by = $1 OR k.created_by = $2) AND k.kpi_type = 'hard' ORDER BY k.created_at DESC`,
+          [user.id, user.manager_id],
+        )
+      : await pool.query(
+          `SELECT k.id, k.name, k.description,
+                  to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
+                  k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
+           FROM kpis k
+           WHERE k.created_by = $1 AND k.kpi_type = 'hard' ORDER BY k.created_at DESC`,
+          [user.id],
+        )
 
   const itemIds = itemsResult.rows.map((k) => k.id)
   let milestones = []
@@ -74,7 +85,12 @@ export default async function HardKpiSkillsPage() {
           [user.id],
         )
       : await pool.query(
-          "SELECT id, name, email, role FROM users WHERE role = 'employee' AND created_by = $1 ORDER BY name",
+          // A leader's own reports, plus every other leader (mirrors the Employees list rule),
+          // so leaders can assign KPIs to peer leaders the same way managers can to their leaders.
+          `SELECT id, name, email, role FROM users
+           WHERE (role = 'employee' AND leader_id = $1)
+              OR (role = 'leader' AND id != $1)
+           ORDER BY role, name`,
           [user.id],
         )
 

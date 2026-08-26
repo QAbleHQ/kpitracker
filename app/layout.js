@@ -1,4 +1,5 @@
 import './globals.css'
+import RouteProgress from './route-progress.jsx'
 
 export const metadata = {
   title: 'KPI Progress Manager',
@@ -7,7 +8,10 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <RouteProgress />
+        {children}
+      </body>
     </html>
   )
 }

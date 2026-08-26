@@ -1,9 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import CommentsThread from '../../comments-thread.jsx'
+import BackButton from '../../back-button.jsx'
+import { AnimatedBar } from '../../animated-progress.jsx'
+import { formatDate } from '../../../../lib/date.js'
+
+const STATUS_LABEL = {
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  done: 'Done',
+}
 
 function MilestoneItem({ milestone }) {
   const router = useRouter()
@@ -36,6 +44,7 @@ function MilestoneItem({ milestone }) {
     <div className="milestone-item">
       <div className="milestone-title-row">
         <span className="milestone-title">{milestone.title}</span>
+        {milestone.progress_percent >= 100 && <span className="milestone-done">✓ Done</span>}
       </div>
       <div className="milestone-controls-row">
         <input
@@ -118,10 +127,11 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
     <div>
       <div className="content-header">
         <div>
-          <Link href={backHref} className="kpi-meta">
-            ← Back
-          </Link>
-          <h1>{kpi.name}</h1>
+          <BackButton href={backHref} />
+          <div className="detail-title-row">
+            <h1>{kpi.name}</h1>
+            <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
+          </div>
         </div>
       </div>
 
@@ -129,7 +139,7 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
         {kpi.description && <p className="kpi-meta">{kpi.description}</p>}
         {(kpi.start_date || kpi.end_date) && (
           <p className="kpi-meta">
-            {kpi.start_date ? kpi.start_date.slice(0, 10) : '–'} → {kpi.end_date ? kpi.end_date.slice(0, 10) : '–'}
+            {formatDate(kpi.start_date) || '–'} → {formatDate(kpi.end_date) || '–'}
           </p>
         )}
         {kpi.skill_name && (
@@ -139,11 +149,7 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
         )}
 
         <h4 className="kpi-comments-heading">Progress</h4>
-        {!hasMilestones && (
-          <div className="progress-bar">
-            <div className="progress-bar-fill" style={{ width: `${kpi.progress_percent}%` }} />
-          </div>
-        )}
+        {!hasMilestones && <AnimatedBar value={kpi.progress_percent} />}
         {hasMilestones ? (
           <div className="milestone-list">
             {milestones.map((m) => (

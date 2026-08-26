@@ -46,8 +46,11 @@ export const POST = withAuth(
     const resolvedRole = VALID_ROLES.includes(role) ? role : 'employee'
 
     const normalizedEmail = email.trim().toLowerCase()
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail])
-    if (existing.rows[0]) {
+    // A user row can already exist here because someone requested an OTP (self-signup stub:
+    // email only, default role, no created_by/leader/manager) before ever being invited. Only
+    // block the invite if the email was already claimed by a real invite (created_by set).
+    const existing = await pool.query('SELECT id, created_by FROM users WHERE email = $1', [normalizedEmail])
+    if (existing.rows[0] && existing.rows[0].created_by !== null) {
       return NextResponse.json({ error: 'Email is already registered' }, { status: 409 })
     }
 
@@ -63,11 +66,26 @@ export const POST = withAuth(
     const result = await pool.query(
       `INSERT INTO users (email, name, role, project, leader_id, manager_id, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING ${EMPLOYEE_COLUMNS}`,
+       ON CONFLICT (email) DO UPDATE SET
+         name = EXCLUDED.name,
+         role = EXCLUDED.role,
+         project = EXCLUDED.project,
+         leader_id = EXCLUDED.leader_id,
+         manager_id = EXCLUDED.manager_id,
+         created_by = EXCLUDED.created_by
+       WHERE users.created_by IS NULL
+       RETURNING ${EMPLOYEE_COLUMNS}, (xmax = 0) AS inserted`,
       [normalizedEmail, name ?? null, resolvedRole, project ?? null, resolvedLeaderId, resolvedManagerId, actor.sub],
     )
 
-    return NextResponse.json({ employee: result.rows[0] }, { status: 201 })
+    // Someone else's invite (or another concurrent request) claimed this stub between our
+    // check above and this write — race-safe re-check instead of trusting the earlier SELECT.
+    if (!result.rows[0]) {
+      return NextResponse.json({ error: 'Email is already registered' }, { status: 409 })
+    }
+
+    const { inserted, ...employee } = result.rows[0]
+    return NextResponse.json({ employee }, { status: inserted ? 201 : 200 })
   },
   { roles: ['leader', 'manager', 'admin'] },
 )

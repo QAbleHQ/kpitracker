@@ -26,7 +26,12 @@ export default async function EmployeesPage() {
             [user.id],
           )
         : await pool.query(
-            'SELECT id, email, name, role, project, leader_id, manager_id FROM users WHERE leader_id = $1 ORDER BY name',
+            // A leader's own reports, plus every other leader in the org (so leaders can see
+            // their peers here too) — excluding the leader's own row to avoid a self-remove trap.
+            `SELECT id, email, name, role, project, leader_id, manager_id FROM users
+             WHERE (role = 'employee' AND leader_id = $1)
+                OR (role = 'leader' AND id != $1)
+             ORDER BY role, name`,
             [user.id],
           )
   const leadersResult = await pool.query("SELECT id, email, name FROM users WHERE role = 'leader' ORDER BY name")
