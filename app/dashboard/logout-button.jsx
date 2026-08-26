@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter } from '../route-progress.jsx'
 
 export default function LogoutButton() {
   const router = useRouter()

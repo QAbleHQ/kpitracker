@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '../../../route-progress.jsx'
 import Link from 'next/link'
 
 export default function NewEmployeeForm({ leaders, managers, currentLeaderId }) {

@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Toast from '../toast.jsx'
 import AssigneeCountBadge from '../assignee-count-badge.jsx'
+import { AnimatedBar } from '../animated-progress.jsx'
+import { formatDate } from '../../../lib/date.js'
 
 const MAX_BULK_ITEMS = 5
 const MAX_BULK_EMPLOYEES = 10
@@ -178,6 +180,16 @@ function AssignControls({ item, employees, onDone }) {
   )
 }
 
+function ProgressCell({ item }) {
+  if (item.assignees.length === 0) return <span className="kpi-meta">—</span>
+  return (
+    <div className="table-progress-cell">
+      <AnimatedBar value={item.avgProgress} className="table-progress-bar" />
+      <span className="table-progress-value">{item.avgProgress}%</span>
+    </div>
+  )
+}
+
 function SoftKpiSkillRow({ item, employees, onDeleted, checked, onToggle, checkboxDisabled }) {
   const [assigning, setAssigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -213,14 +225,20 @@ function SoftKpiSkillRow({ item, employees, onDeleted, checked, onToggle, checkb
       <td>
         <input type="checkbox" checked={checked} disabled={checkboxDisabled} onChange={onToggle} />
       </td>
-      <td>{item.name}</td>
+      <td className="name-cell">{item.name}</td>
       <td>
         <AssigneeCountBadge assignees={item.assignees} />
       </td>
-      <td>{item.description || '—'}</td>
-      <td>{item.start_date ? item.start_date.slice(0, 10) : '—'}</td>
-      <td>{item.end_date ? item.end_date.slice(0, 10) : '—'}</td>
-      <td>{item.assignees.length > 0 ? <span className="badge">avg {item.avgProgress}%</span> : '—'}</td>
+      <td>
+        <span className="description-cell" title={item.description || ''}>
+          {item.description || '—'}
+        </span>
+      </td>
+      <td>{formatDate(item.start_date) || '—'}</td>
+      <td>{formatDate(item.end_date) || '—'}</td>
+      <td>
+        <ProgressCell item={item} />
+      </td>
       <td className="actions-cell">
         <Link href={`/dashboard/kpis/${item.id}`}>
           <button type="button" className="secondary">
@@ -248,6 +266,7 @@ export default function SoftKpiSkillsView({ items, employees }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [toast, setToast] = useState(null)
+  const [search, setSearch] = useState('')
   const [selectedItemIds, setSelectedItemIds] = useState(new Set())
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
 
@@ -260,6 +279,14 @@ export default function SoftKpiSkillsView({ items, employees }) {
   }, [searchParams, router])
 
   const dismissToast = useCallback(() => setToast(null), [])
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(
+      (item) => item.name.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q),
+    )
+  }, [items, search])
 
   function handleDeleted() {
     setToast({ message: 'Deleted successfully', type: 'success' })
@@ -296,8 +323,21 @@ export default function SoftKpiSkillsView({ items, employees }) {
           <button type="button">+ Create</button>
         </Link>
       </div>
+
+      <div className="table-toolbar">
+        <input
+          type="search"
+          placeholder="Search by name or description"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <span className="kpi-meta">
+          {filteredItems.length} item{filteredItems.length === 1 ? '' : 's'}
+        </span>
+      </div>
+
       {selectedItemIds.size > 0 && (
-        <div className="table-toolbar">
+        <div className="table-toolbar bulk-toolbar">
           <p className="kpi-meta">
             {selectedItemIds.size}/{MAX_BULK_ITEMS} items selected
           </p>
@@ -326,7 +366,7 @@ export default function SoftKpiSkillsView({ items, employees }) {
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => (
+            {filteredItems.map((item) => (
               <SoftKpiSkillRow
                 key={item.id}
                 item={item}
@@ -337,9 +377,22 @@ export default function SoftKpiSkillsView({ items, employees }) {
                 checkboxDisabled={!selectedItemIds.has(item.id) && selectedItemIds.size >= MAX_BULK_ITEMS}
               />
             ))}
-            {items.length === 0 && (
+            {filteredItems.length === 0 && (
               <tr>
-                <td colSpan={8}>Nothing yet.</td>
+                <td colSpan={8}>
+                  <div className="table-empty-state">
+                    {search ? (
+                      <p className="kpi-meta">No items match &ldquo;{search}&rdquo;.</p>
+                    ) : (
+                      <>
+                        <p className="kpi-meta">Nothing yet.</p>
+                        <Link href="/dashboard/soft-kpi-skills/new">
+                          <button type="button">+ Create</button>
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </td>
               </tr>
             )}
           </tbody>

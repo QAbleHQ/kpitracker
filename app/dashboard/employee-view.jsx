@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { formatDate } from '../../lib/date.js'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -32,8 +33,8 @@ export default function EmployeeView({ user, kpis }) {
               <tr key={kpi.id}>
                 <td>{kpi.name}</td>
                 <td>{kpi.description || '—'}</td>
-                <td>{kpi.start_date ? kpi.start_date.slice(0, 10) : '—'}</td>
-                <td>{kpi.end_date ? kpi.end_date.slice(0, 10) : '—'}</td>
+                <td>{formatDate(kpi.start_date) || '—'}</td>
+                <td>{formatDate(kpi.end_date) || '—'}</td>
                 <td>
                   <span className={`badge ${kpi.status}`}>
                     {STATUS_LABEL[kpi.status]} · {kpi.progress_percent}%

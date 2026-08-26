@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import BackButton from '../../back-button.jsx'
+import { AnimatedBar, RadialProgress } from '../../animated-progress.jsx'
+import { formatDate } from '../../../../lib/date.js'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -7,13 +10,15 @@ const STATUS_LABEL = {
 }
 
 export default function KpiAssigneesView({ kpi, assignees, backHref }) {
+  const avgProgress = assignees.length
+    ? Math.round(assignees.reduce((sum, a) => sum + a.progress_percent, 0) / assignees.length)
+    : 0
+
   return (
     <div>
       <div className="content-header">
         <div>
-          <Link href={backHref} className="kpi-meta">
-            ← Back
-          </Link>
+          <BackButton href={backHref} />
           <h1>{kpi.name}</h1>
         </div>
       </div>
@@ -22,10 +27,22 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
         {kpi.description && <p className="kpi-meta">{kpi.description}</p>}
         {(kpi.start_date || kpi.end_date) && (
           <p className="kpi-meta">
-            {kpi.start_date ? kpi.start_date.slice(0, 10) : '–'} → {kpi.end_date ? kpi.end_date.slice(0, 10) : '–'}
+            {formatDate(kpi.start_date) || '–'} → {formatDate(kpi.end_date) || '–'}
           </p>
         )}
       </div>
+
+      {assignees.length > 0 && (
+        <div className="card detail-stat-row">
+          <RadialProgress value={avgProgress} size={56} strokeWidth={5} />
+          <div>
+            <div className="stat-value">{assignees.length}</div>
+            <span className="stat-label">
+              assignee{assignees.length === 1 ? '' : 's'} &middot; {avgProgress}% avg progress
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className="admin-table-wrap">
         <table className="admin-table">
@@ -40,11 +57,16 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
           <tbody>
             {assignees.map((a) => (
               <tr key={a.id}>
-                <td>{a.name || a.email}</td>
+                <td className="name-cell">{a.name || a.email}</td>
                 <td>
                   <span className={`badge ${a.status}`}>{STATUS_LABEL[a.status]}</span>
                 </td>
-                <td>{a.progress_percent}%</td>
+                <td>
+                  <div className="table-progress-cell">
+                    <AnimatedBar value={a.progress_percent} className="table-progress-bar" />
+                    <span className="table-progress-value">{a.progress_percent}%</span>
+                  </div>
+                </td>
                 <td>
                   <Link href={`/dashboard/kpis/${kpi.id}/employees/${a.id}`}>
                     <button type="button" className="secondary">

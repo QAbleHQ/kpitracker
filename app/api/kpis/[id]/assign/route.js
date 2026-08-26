@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
 import { copyMilestoneTemplatesToAssignment } from '../../../../../lib/milestones.js'
+import { logActivity } from '../../../../../lib/activity.js'
 
 export const PATCH = withAuth(
   async (req, { params }, actor) => {
@@ -10,9 +11,11 @@ export const PATCH = withAuth(
       actor.role === 'admin'
         ? await pool.query('SELECT id FROM kpis WHERE id = $1 AND kpi_type IS NULL', [kpiId])
         : await pool.query(
+            // A leader may also act on a KPI their own manager created (manager_id is null,
+            // and thus never matches, for anyone who isn't a leader).
             `SELECT id FROM kpis WHERE id = $1 AND kpi_type IS NULL
-             AND (created_by = $2 OR EXISTS (SELECT 1 FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2))`,
-            [kpiId, actor.sub],
+             AND (created_by = $2 OR created_by = $3 OR EXISTS (SELECT 1 FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2))`,
+            [kpiId, actor.sub, actor.role === 'leader' ? actor.manager_id : null],
           )
     if (!kpiResult.rows[0]) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -33,19 +36,28 @@ export const PATCH = withAuth(
                  )`,
                 [ids, actor.sub],
               )
-            : await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role = 'employee' AND created_by = $2", [
-                ids,
-                actor.sub,
-              ])
+            : await pool.query(
+                `SELECT id FROM users WHERE id = ANY($1) AND (
+                   (role = 'employee' AND leader_id = $2)
+                   OR (role = 'leader' AND id != $2)
+                 )`,
+                [ids, actor.sub],
+              )
       if (targetResult.rows.length !== ids.length) {
         return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
       }
     }
 
+    const existingResult = await pool.query('SELECT user_id FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
+    const existingIds = new Set(existingResult.rows.map((r) => r.user_id))
+
     await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
     for (const employeeId of ids) {
       await pool.query('INSERT INTO kpi_assignments (kpi_id, user_id) VALUES ($1, $2)', [kpiId, employeeId])
       await copyMilestoneTemplatesToAssignment(kpiId, employeeId)
+      if (!existingIds.has(employeeId)) {
+        await logActivity({ userId: employeeId, action: 'assigned', description: 'Assigned to this KPI', kpiId })
+      }
     }
 
     const assignees = await pool.query(

@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Toast from '../toast.jsx'
 import AssigneeCountBadge from '../assignee-count-badge.jsx'
+import { AnimatedBar } from '../animated-progress.jsx'
+import { formatDate } from '../../../lib/date.js'
 
 const MAX_BULK_KPIS = 5
 const MAX_BULK_EMPLOYEES = 10
@@ -180,6 +182,16 @@ function AssignControls({ kpi, employees, onDone }) {
   )
 }
 
+function ProgressCell({ kpi }) {
+  if (kpi.assignees.length === 0) return <span className="kpi-meta">—</span>
+  return (
+    <div className="table-progress-cell">
+      <AnimatedBar value={kpi.avgProgress} className="table-progress-bar" />
+      <span className="table-progress-value">{kpi.avgProgress}%</span>
+    </div>
+  )
+}
+
 function KpiRow({ kpi, employees, onDeleted, checked, onToggle, checkboxDisabled }) {
   const [assigning, setAssigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -215,14 +227,20 @@ function KpiRow({ kpi, employees, onDeleted, checked, onToggle, checkboxDisabled
       <td>
         <input type="checkbox" checked={checked} disabled={checkboxDisabled} onChange={onToggle} />
       </td>
-      <td>{kpi.name}</td>
+      <td className="name-cell">{kpi.name}</td>
       <td>
         <AssigneeCountBadge assignees={kpi.assignees} />
       </td>
-      <td>{kpi.description || '—'}</td>
-      <td>{kpi.start_date ? kpi.start_date.slice(0, 10) : '—'}</td>
-      <td>{kpi.end_date ? kpi.end_date.slice(0, 10) : '—'}</td>
-      <td>{kpi.assignees.length > 0 ? <span className="badge">avg {kpi.avgProgress}%</span> : '—'}</td>
+      <td>
+        <span className="description-cell" title={kpi.description || ''}>
+          {kpi.description || '—'}
+        </span>
+      </td>
+      <td>{formatDate(kpi.start_date) || '—'}</td>
+      <td>{formatDate(kpi.end_date) || '—'}</td>
+      <td>
+        <ProgressCell kpi={kpi} />
+      </td>
       <td className="actions-cell">
         <Link href={`/dashboard/kpis/${kpi.id}`}>
           <button type="button" className="secondary">
@@ -250,6 +268,7 @@ export default function KpisView({ kpis, employees }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [toast, setToast] = useState(null)
+  const [search, setSearch] = useState('')
   const [selectedKpiIds, setSelectedKpiIds] = useState(new Set())
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
 
@@ -262,6 +281,14 @@ export default function KpisView({ kpis, employees }) {
   }, [searchParams, router])
 
   const dismissToast = useCallback(() => setToast(null), [])
+
+  const filteredKpis = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return kpis
+    return kpis.filter(
+      (kpi) => kpi.name.toLowerCase().includes(q) || (kpi.description || '').toLowerCase().includes(q),
+    )
+  }, [kpis, search])
 
   function handleDeleted() {
     setToast({ message: 'KPI deleted successfully', type: 'success' })
@@ -298,8 +325,21 @@ export default function KpisView({ kpis, employees }) {
           <button type="button">+ Create KPI</button>
         </Link>
       </div>
+
+      <div className="table-toolbar">
+        <input
+          type="search"
+          placeholder="Search by name or description"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <span className="kpi-meta">
+          {filteredKpis.length} KPI{filteredKpis.length === 1 ? '' : 's'}
+        </span>
+      </div>
+
       {selectedKpiIds.size > 0 && (
-        <div className="table-toolbar">
+        <div className="table-toolbar bulk-toolbar">
           <p className="kpi-meta">
             {selectedKpiIds.size}/{MAX_BULK_KPIS} KPIs selected
           </p>
@@ -328,7 +368,7 @@ export default function KpisView({ kpis, employees }) {
             </tr>
           </thead>
           <tbody>
-            {kpis.map((kpi) => (
+            {filteredKpis.map((kpi) => (
               <KpiRow
                 key={kpi.id}
                 kpi={kpi}
@@ -339,9 +379,22 @@ export default function KpisView({ kpis, employees }) {
                 checkboxDisabled={!selectedKpiIds.has(kpi.id) && selectedKpiIds.size >= MAX_BULK_KPIS}
               />
             ))}
-            {kpis.length === 0 && (
+            {filteredKpis.length === 0 && (
               <tr>
-                <td colSpan={8}>No KPIs yet.</td>
+                <td colSpan={8}>
+                  <div className="table-empty-state">
+                    {search ? (
+                      <p className="kpi-meta">No KPIs match &ldquo;{search}&rdquo;.</p>
+                    ) : (
+                      <>
+                        <p className="kpi-meta">No KPIs yet.</p>
+                        <Link href="/dashboard/kpis/new">
+                          <button type="button">+ Create KPI</button>
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </td>
               </tr>
             )}
           </tbody>

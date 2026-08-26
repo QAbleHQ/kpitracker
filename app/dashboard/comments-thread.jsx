@@ -24,6 +24,8 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
   const [error, setError] = useState('')
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
+  const [taggableUsers, setTaggableUsers] = useState([])
+  const [selectedTagIds, setSelectedTagIds] = useState([])
 
   const query = subjectUserId ? `?employeeId=${subjectUserId}` : ''
 
@@ -46,6 +48,17 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
     load()
   }, [load])
 
+  useEffect(() => {
+    fetch('/api/notifications/taggable')
+      .then((res) => res.json())
+      .then((data) => setTaggableUsers(data.users || []))
+      .catch(() => setTaggableUsers([]))
+  }, [])
+
+  function toggleTag(id) {
+    setSelectedTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
   async function handleSend() {
     const trimmed = body.trim()
     if (!trimmed) return
@@ -55,12 +68,13 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
       const res = await fetch(`/api/kpis/${kpiId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: trimmed, employeeId: subjectUserId }),
+        body: JSON.stringify({ body: trimmed, employeeId: subjectUserId, taggedUserIds: selectedTagIds }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to send comment')
       setComments((prev) => [...prev, data.comment])
       setBody('')
+      setSelectedTagIds([])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -88,6 +102,15 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
                     <span className="comment-time">{formatTime(c.createdAt)}</span>
                   </div>
                   <div className="comment-body">{c.body}</div>
+                  {c.taggedUsers?.length > 0 && (
+                    <div className="comment-tags">
+                      {c.taggedUsers.map((u) => (
+                        <span key={u.id} className="tag-chip">
+                          @{u.name || u.email}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )
@@ -112,6 +135,24 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
           {sending ? 'Sending...' : 'Send'}
         </button>
       </div>
+      {taggableUsers.length > 0 && (
+        <div className="tag-picker">
+          <span className="kpi-meta">Notify:</span>
+          {taggableUsers.map((u) => {
+            const active = selectedTagIds.includes(u.id)
+            return (
+              <button
+                type="button"
+                key={u.id}
+                className={`tag-picker-option ${active ? 'active' : ''}`}
+                onClick={() => toggleTag(u.id)}
+              >
+                {u.name || u.email}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import LogoutButton from './logout-button.jsx'
+import NotificationBell from './notification-bell.jsx'
 
 const ROLE_LABEL = {
   admin: 'Admin',
@@ -13,12 +14,13 @@ const ROLE_LABEL = {
 
 const NAV_ITEMS = {
   admin: [
-    { href: '/dashboard', label: 'Overview' },
+    { href: '/dashboard', label: 'Dashboard' },
     { href: '/dashboard/employees', label: 'Employees' },
     { href: '/dashboard/kpis', label: 'KPIs' },
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/guide', label: 'User Guide' },
   ],
   leader: [
     { href: '/dashboard', label: 'Overview' },
@@ -28,15 +30,20 @@ const NAV_ITEMS = {
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/kpis/assigned-to-me', label: 'Assigned to Me' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/guide', label: 'User Guide' },
   ],
-  employee: [{ href: '/dashboard', label: 'My KPIs' }],
+  employee: [
+    { href: '/dashboard', label: 'My KPIs' },
+    { href: '/dashboard/guide', label: 'User Guide' },
+  ],
   manager: [
-    { href: '/dashboard', label: 'Org overview' },
+    { href: '/dashboard', label: 'Dashboard' },
     { href: '/dashboard/employees', label: 'Employees' },
     { href: '/dashboard/kpis', label: 'KPIs' },
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/guide', label: 'User Guide' },
   ],
 }
 
@@ -47,7 +54,10 @@ export default function Sidebar({ user }) {
   return (
     <aside className="admin-sidebar">
       <div>
-        <div className="admin-brand">KPI Manager</div>
+        <div className="admin-brand-row">
+          <div className="admin-brand">KPI Manager</div>
+          <NotificationBell userId={user.id} />
+        </div>
         <nav className="admin-nav">
           {items.map((item) => (
             <Link

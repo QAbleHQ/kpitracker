@@ -69,6 +69,33 @@ async function loadEmployeeKpis(employeeId) {
   return kpis.map((kpi) => ({ ...kpi, milestones: milestones.filter((m) => m.kpi_id === kpi.id) }))
 }
 
+// Same "average of module averages" convention as loadLeaderOverview, applied per-employee,
+// per-leader, and across the whole org, so the numbers read consistently at every level.
+function summarizeAssignments(assignmentRows) {
+  const buckets = { general: [], soft: [], hard: [] }
+  for (const row of assignmentRows) {
+    const key = row.kpi_type === 'soft' ? 'soft' : row.kpi_type === 'hard' ? 'hard' : 'general'
+    buckets[key].push(row)
+  }
+  const avg = (rows) =>
+    rows.length ? Math.round(rows.reduce((sum, r) => sum + r.progress_percent, 0) / rows.length) : 0
+
+  const modules = {
+    general: { count: new Set(buckets.general.map((r) => r.kpi_id)).size, avg: avg(buckets.general) },
+    soft: { count: new Set(buckets.soft.map((r) => r.kpi_id)).size, avg: avg(buckets.soft) },
+    hard: { count: new Set(buckets.hard.map((r) => r.kpi_id)).size, avg: avg(buckets.hard) },
+  }
+  const moduleAverages = Object.values(modules)
+    .filter((m) => m.count > 0)
+    .map((m) => m.avg)
+  const avgProgress = moduleAverages.length
+    ? Math.round(moduleAverages.reduce((sum, v) => sum + v, 0) / moduleAverages.length)
+    : 0
+  const kpiCount = new Set(assignmentRows.map((r) => r.kpi_id)).size
+
+  return { modules, avgProgress, kpiCount }
+}
+
 async function loadManagerData(managerId) {
   const leadersResult = await pool.query(
     "SELECT id, email, name FROM users WHERE role = 'leader' AND manager_id = $1 ORDER BY name",
@@ -85,7 +112,10 @@ async function loadManagerData(managerId) {
   let assignments = []
   if (employeeIds.length > 0) {
     const assignmentsResult = await pool.query(
-      'SELECT user_id, status, progress_percent FROM kpi_assignments WHERE user_id = ANY($1)',
+      `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, k.kpi_type
+       FROM kpi_assignments ka
+       JOIN kpis k ON k.id = ka.kpi_id
+       WHERE ka.user_id = ANY($1)`,
       [employeeIds],
     )
     assignments = assignmentsResult.rows
@@ -93,16 +123,35 @@ async function loadManagerData(managerId) {
 
   const employees = employeesResult.rows.map((employee) => {
     const employeeAssignments = assignments.filter((a) => a.user_id === employee.id)
-    const avgProgress = employeeAssignments.length
-      ? Math.round(employeeAssignments.reduce((sum, a) => sum + a.progress_percent, 0) / employeeAssignments.length)
-      : 0
-    return { ...employee, kpiCount: employeeAssignments.length, avgProgress }
+    return { ...employee, ...summarizeAssignments(employeeAssignments) }
   })
 
-  return leadersResult.rows.map((leader) => ({
-    ...leader,
-    employees: employees.filter((e) => e.leader_id === leader.id),
-  }))
+  const leaders = leadersResult.rows.map((leader) => {
+    const leaderEmployees = employees.filter((e) => e.leader_id === leader.id)
+    const leaderAssignments = assignments.filter((a) => leaderEmployees.some((e) => e.id === a.user_id))
+    return {
+      ...leader,
+      employees: leaderEmployees,
+      employeeCount: leaderEmployees.length,
+      ...summarizeAssignments(leaderAssignments),
+    }
+  })
+
+  const totals = {
+    leaderCount: leaders.length,
+    employeeCount: employees.length,
+    ...summarizeAssignments(assignments),
+  }
+
+  const leaderNameById = new Map(leadersResult.rows.map((l) => [l.id, l.name || l.email]))
+  // Stable sort (ties keep the original name-ascending order from the query above) descending
+  // by avg progress, capped to the top 10.
+  const topEmployees = [...employees]
+    .sort((a, b) => b.avgProgress - a.avgProgress)
+    .slice(0, 10)
+    .map((employee) => ({ ...employee, leaderName: leaderNameById.get(employee.leader_id) || 'Unassigned' }))
+
+  return { leaders, totals, topEmployees }
 }
 
 export default async function DashboardPage() {
@@ -127,6 +176,6 @@ export default async function DashboardPage() {
     return <EmployeeView user={user} kpis={kpis} />
   }
 
-  const leaders = await loadManagerData(user.id)
-  return <ManagerView user={user} leaders={leaders} />
+  const { leaders, totals, topEmployees } = await loadManagerData(user.id)
+  return <ManagerView user={user} leaders={leaders} totals={totals} topEmployees={topEmployees} />
 }

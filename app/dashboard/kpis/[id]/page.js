@@ -34,12 +34,34 @@ export default async function KpiDetailPage({ params }) {
   const kpi = kpiResult.rows[0]
   if (!kpi) notFound()
 
-  const hasOversight = user.role === 'admin' || user.role === 'manager' || kpi.created_by === user.id
+  let hasOversight = user.role === 'admin' || kpi.created_by === user.id
+  if (!hasOversight && user.role === 'manager') {
+    // A manager has oversight of a KPI one of their own leaders created, or one assigned to
+    // anyone in their hierarchy (covers a KPI an admin created and assigned across teams) --
+    // never another manager's team's KPI just because they're "a manager".
+    const scopeResult = await pool.query(
+      `SELECT 1 FROM kpis k
+       WHERE k.id = $1 AND (
+         EXISTS (SELECT 1 FROM users cb WHERE cb.id = k.created_by AND cb.role = 'leader' AND cb.manager_id = $2)
+         OR EXISTS (
+           SELECT 1 FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id
+           WHERE ka.kpi_id = k.id AND (
+             (u.role = 'leader' AND u.manager_id = $2)
+             OR (u.role = 'employee' AND u.leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $2))
+           )
+         )
+       )`,
+      [kpiId, user.id],
+    )
+    hasOversight = scopeResult.rows.length > 0
+  }
   const backHref = getBackHref(user.role, kpi.kpi_type, !hasOversight)
 
   if (!hasOversight) {
     // Not the creator/an overseer -- render the self-edit view if they're an assignee
     // (an employee on their own KPI, or a leader on a KPI their manager assigned to them).
+    // This takes priority over oversight even for a leader who also has reports on this
+    // same shared KPI -- being an assignee always means you can edit your own progress here.
     const assignResult = await pool.query(
       'SELECT status, progress_percent, notes FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2',
       [kpiId, user.id],

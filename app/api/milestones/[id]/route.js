@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { pool } from '../../../../lib/db.js'
 import { withAuth } from '../../../../lib/withAuth.js'
 import { recomputeAssignmentProgress } from '../../../../lib/milestones.js'
+import { logActivity } from '../../../../lib/activity.js'
 
 async function loadMilestoneWithAccess(milestoneId, actor) {
   const result = await pool.query(
@@ -64,6 +65,14 @@ export const PATCH = withAuth(
 
     if (milestone.user_id != null) {
       await recomputeAssignmentProgress(milestone.kpi_id, milestone.user_id)
+      if (progressPercent !== undefined) {
+        await logActivity({
+          userId: milestone.user_id,
+          action: 'milestone_update',
+          description: `Updated milestone "${nextTitle}" to ${nextProgress}%`,
+          kpiId: milestone.kpi_id,
+        })
+      }
     }
 
     return NextResponse.json({ milestone: result.rows[0] })

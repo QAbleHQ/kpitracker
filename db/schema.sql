@@ -104,3 +104,33 @@ CREATE INDEX IF NOT EXISTS idx_kpi_comments_kpi_id ON kpi_comments(kpi_id);
 -- shared KPI gets their own private thread with the leader/manager.
 ALTER TABLE kpi_comments ADD COLUMN IF NOT EXISTS subject_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_kpi_comments_subject_user_id ON kpi_comments(subject_user_id);
+
+-- One row per person tagged on a comment. recipient_id is who gets notified; actor_id is who
+-- did the tagging; kpi_id/subject_user_id are denormalized from the comment so notification
+-- queries don't need to join back through kpi_comments just to build a link.
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  comment_id INTEGER NOT NULL REFERENCES kpi_comments(id) ON DELETE CASCADE,
+  kpi_id INTEGER NOT NULL REFERENCES kpis(id) ON DELETE CASCADE,
+  subject_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient_id ON notifications(recipient_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_comment_id ON notifications(comment_id);
+
+-- One row per tracked action (login, progress/status change, milestone update, comment,
+-- assignment) so a leader/manager/admin can review what an employee or leader has actually
+-- been doing. user_id is whose activity this is; kpi_id is set when the action relates to one.
+CREATE TABLE IF NOT EXISTS activity_log (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  description TEXT NOT NULL,
+  kpi_id INTEGER REFERENCES kpis(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_activity_log_user_id ON activity_log(user_id);
+CREATE INDEX IF NOT EXISTS idx_activity_log_created_at ON activity_log(created_at);

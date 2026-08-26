@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
+import { logActivity } from '../../../../../lib/activity.js'
 
 const VALID_STATUSES = ['not_started', 'in_progress', 'done']
 
@@ -31,6 +32,13 @@ export const PATCH = withAuth(
     if (!result.rows[0]) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
+
+    await logActivity({
+      userId: targetUserId,
+      action: 'progress_update',
+      description: `Updated progress to ${percent}% (${status.replace('_', ' ')})`,
+      kpiId,
+    })
 
     return NextResponse.json({ assignment: result.rows[0] })
   },

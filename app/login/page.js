@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '../route-progress.jsx'
 
 async function postJson(path, body) {
   const res = await fetch(path, {
