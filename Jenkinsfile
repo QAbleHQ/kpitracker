@@ -15,6 +15,7 @@ pipeline {
     LOG_DIR      = '/var/log/kpitracker'
     GIT_REPO     = 'https://github.com/QAbleHQ/kpitracker.git'
     GIT_BRANCH   = 'main'
+    ECOSYSTEM    = '/root/devops/kpi/kpitracker/ecosystem.config.cjs'
   }
 
   stages {
@@ -38,6 +39,7 @@ pipeline {
 
             cp .env .env.local
             command -v rsync >/dev/null || apt-get install -y rsync
+            command -v pm2 >/dev/null || npm install -g pm2
             npm ci
             npm run db:migrate
           '''
@@ -56,7 +58,7 @@ pipeline {
       }
     }
 
-    stage('Blue-Green Deploy') {
+    stage('Blue-Green Deploy (PM2)') {
       steps {
         sh '''#!/usr/bin/env bash
           set -euo pipefail
@@ -69,12 +71,20 @@ pipeline {
 
           mkdir -p "${LOG_DIR}" "${RELEASES_DIR}/blue" "${RELEASES_DIR}/green"
 
+          # Jenkins must not kill PM2 child processes when the build ends
+          export BUILD_ID=dontKillMe
+          export JENKINS_NODE_COOKIE=dontKillMe
+
           slot_port() {
             case "$1" in
               blue) echo "${BLUE_PORT}" ;;
               green) echo "${GREEN_PORT}" ;;
               *) echo "unknown slot: $1" >&2; exit 1 ;;
             esac
+          }
+
+          slot_app() {
+            echo "kpitracker-$1"
           }
 
           healthy() {
@@ -122,7 +132,6 @@ EOF
           }
 
           write_nginx_site() {
-            # Quoted lines so bash set -u does not expand nginx $host / $scheme vars
             {
               echo 'include /etc/nginx/kpitracker-upstream.conf;'
               echo ''
@@ -133,7 +142,9 @@ EOF
               echo '    location / {'
               echo '        proxy_pass http://kpitracker_backend;'
               echo '        proxy_http_version 1.1;'
-              echo '        proxy_set_header Host $host;'
+              echo '        proxy_set_header Host $http_host;'
+              echo '        proxy_set_header X-Forwarded-Host $http_host;'
+              echo '        proxy_set_header X-Forwarded-Port $server_port;'
               echo '        proxy_set_header X-Real-IP $remote_addr;'
               echo '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;'
               echo '        proxy_set_header X-Forwarded-Proto $scheme;'
@@ -158,7 +169,7 @@ EOF
               }
             }' | sort -u || true)"
             if [[ -n "${pids}" ]]; then
-              echo "Stopping PIDs on port ${port}: ${pids}"
+              echo "Stopping leftover PIDs on port ${port}: ${pids}"
               # shellcheck disable=SC2086
               kill -9 ${pids} >/dev/null 2>&1 || true
             fi
@@ -166,54 +177,52 @@ EOF
 
           stop_slot() {
             local slot="$1"
-            local port
-            port="$(slot_port "${slot}")"
-            kill_port "${port}"
-            rm -f "${LOG_DIR}/${slot}.pid"
+            local app
+            app="$(slot_app "${slot}")"
+            echo "PM2 stop ${app}"
+            pm2 stop "${app}" >/dev/null 2>&1 || true
+            pm2 delete "${app}" >/dev/null 2>&1 || true
+            kill_port "$(slot_port "${slot}")"
           }
 
           start_slot() {
             local slot="$1"
-            local port release_dir
+            local port release_dir app
             port="$(slot_port "${slot}")"
             release_dir="${RELEASES_DIR}/${slot}"
+            app="$(slot_app "${slot}")"
 
             echo "Syncing build → ${release_dir}"
             rsync -a --delete \
               --exclude '.git/' \
               --exclude 'kpitracker.log' \
+              --exclude 'logs/' \
               "${APP_DIR}/" "${release_dir}/"
+
+            # Always refresh .env into this slot so PM2 restart picks new values
+            cp "${APP_DIR}/.env" "${release_dir}/.env"
+            cp "${APP_DIR}/.env" "${release_dir}/.env.local"
 
             stop_slot "${slot}"
             sleep 1
 
-            export BUILD_ID=dontKillMe
-            export JENKINS_NODE_COOKIE=dontKillMe
+            echo "PM2 start ${app} (continuous process + logs from ecosystem.config.cjs)"
+            pm2 start "${ECOSYSTEM}" --only "${app}"
+            pm2 save >/dev/null 2>&1 || true
 
-            (
-              cd "${release_dir}"
-              set -a
-              source .env
-              set +a
-              export NODE_ENV=production
-              export HOSTNAME=127.0.0.1
-              export PORT="${port}"
-              nohup setsid npx next start -H 127.0.0.1 -p "${port}" \
-                > "${LOG_DIR}/${slot}.log" 2>&1 < /dev/null &
-              echo $! > "${LOG_DIR}/${slot}.pid"
-            )
-
-            if ! wait_healthy "http://127.0.0.1:${port}${HEALTH_PATH}" "${slot} (port ${port})"; then
-              echo "---- ${slot} log ----"
-              tail -n 80 "${LOG_DIR}/${slot}.log" || true
+            if ! wait_healthy "http://127.0.0.1:${port}${HEALTH_PATH}" "${slot} / ${app} (port ${port})"; then
+              echo "---- pm2 logs ${app} ----"
+              pm2 logs "${app}" --lines 80 --nostream || true
               exit 1
             fi
           }
 
-          echo "=== kpitracker blue-green deploy ==="
+          echo "=== kpitracker blue-green deploy (PM2 + ecosystem.config.cjs) ==="
           test -f "${APP_DIR}/.env" || { echo "ERROR: ${APP_DIR}/.env missing"; exit 1; }
           test -d "${APP_DIR}/.next" || { echo "ERROR: build output missing (${APP_DIR}/.next)"; exit 1; }
+          test -f "${ECOSYSTEM}" || { echo "ERROR: ${ECOSYSTEM} missing"; exit 1; }
           command -v nginx >/dev/null || { echo "ERROR: nginx is required"; exit 1; }
+          command -v pm2 >/dev/null || { echo "ERROR: pm2 is required"; exit 1; }
 
           ACTIVE="$(current_active)"
           if [[ "${ACTIVE}" == "blue" ]]; then
@@ -224,9 +233,11 @@ EOF
             TARGET=blue
           fi
           TARGET_PORT="$(slot_port "${TARGET}")"
+          TARGET_APP="$(slot_app "${TARGET}")"
 
-          echo "Active slot: ${ACTIVE}"
-          echo "Deploying to: ${TARGET} (127.0.0.1:${TARGET_PORT})"
+          echo "Active slot : ${ACTIVE}"
+          echo "Deploy slot : ${TARGET} (${TARGET_APP} → 127.0.0.1:${TARGET_PORT})"
+          echo "Public URL  : http://208.87.133.122:${PUBLIC_PORT}"
 
           start_slot "${TARGET}"
 
@@ -236,7 +247,7 @@ EOF
           fi
 
           if [[ "${PUBLIC_HAS_NGINX}" == "true" ]]; then
-            echo "Switching nginx upstream → ${TARGET_PORT}"
+            echo "Switching nginx upstream → ${TARGET_PORT} (${TARGET_APP})"
             write_upstream "${TARGET_PORT}"
             write_nginx_site
             nginx -t
@@ -268,12 +279,15 @@ EOF
           echo "${TARGET}" > "${ACTIVE_FILE}"
 
           if [[ "${ACTIVE}" != "none" && "${ACTIVE}" != "${TARGET}" ]]; then
-            echo "Stopping old slot: ${ACTIVE}"
+            echo "Stopping old slot via PM2: ${ACTIVE}"
             sleep 2
             stop_slot "${ACTIVE}"
+            pm2 save >/dev/null 2>&1 || true
           fi
 
-          echo "Deployed ${TARGET} behind http://0.0.0.0:${PUBLIC_PORT} → 127.0.0.1:${TARGET_PORT}"
+          echo "---- pm2 status ----"
+          pm2 status || true
+          echo "Deployed ${TARGET_APP} behind :${PUBLIC_PORT} → 127.0.0.1:${TARGET_PORT}"
         '''
       }
     }
@@ -281,10 +295,10 @@ EOF
 
   post {
     success {
-      echo "Blue-green deployed ${GIT_BRANCH} → http://208.87.133.122:${PUBLIC_PORT}"
+      echo "Blue-green (PM2) deployed ${GIT_BRANCH} → http://208.87.133.122:${PUBLIC_PORT}"
     }
     failure {
-      echo 'Deploy failed. Check this build console and /var/log/kpitracker/{blue,green}.log'
+      echo 'Deploy failed. Check console + pm2 logs: pm2 logs kpitracker-blue / kpitracker-green'
     }
   }
 }

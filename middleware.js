@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server'
 import { verifySession, SESSION_COOKIE } from './lib/auth.js'
 
+function publicOrigin(req) {
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host')
+  const proto = req.headers.get('x-forwarded-proto') || 'http'
+  return `${proto}://${host}`
+}
+
+function redirectTo(req, path) {
+  return NextResponse.redirect(new URL(path, publicOrigin(req)))
+}
+
 export async function middleware(req) {
   const token = req.cookies.get(SESSION_COOKIE)?.value
   const session = token ? await verifySession(token) : null
@@ -8,15 +18,15 @@ export async function middleware(req) {
   const isLogin = req.nextUrl.pathname === '/login'
 
   if (req.nextUrl.pathname === '/') {
-    return NextResponse.redirect(new URL(session ? '/dashboard' : '/login', req.url))
+    return redirectTo(req, session ? '/dashboard' : '/login')
   }
 
   if (!session && !isLogin) {
-    return NextResponse.redirect(new URL('/login', req.url))
+    return redirectTo(req, '/login')
   }
 
   if (session && isLogin) {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
+    return redirectTo(req, '/dashboard')
   }
 
   return NextResponse.next()
