@@ -1,29 +1,64 @@
 import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
+import { canAccessEmployeeSkills, canManageEmployeeSkills } from '../../../../../lib/employeeSkills.js'
+import { logActivity } from '../../../../../lib/activity.js'
+
+export const GET = withAuth(
+  async (req, { params }, actor) => {
+    const employeeId = Number(params.id)
+    if (!(await canAccessEmployeeSkills(actor, employeeId))) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+
+    const result = await pool.query(
+      'SELECT id, name, rating, created_at FROM employee_skills WHERE user_id = $1 ORDER BY name',
+      [employeeId],
+    )
+    return NextResponse.json({ skills: result.rows })
+  },
+  { roles: ['employee', 'leader', 'manager', 'admin'] },
+)
 
 export const POST = withAuth(
   async (req, { params }, actor) => {
     const employeeId = Number(params.id)
-    const { name, type } = await req.json()
+    const { name, rating } = await req.json()
+    const trimmed = typeof name === 'string' ? name.trim() : ''
+    const stars = Number.isInteger(Number(rating)) ? Number(rating) : 3
+    const clampedStars = Math.min(5, Math.max(1, stars))
 
-    if (!name || !['soft', 'hard'].includes(type)) {
-      return NextResponse.json({ error: 'name and type (soft|hard) are required' }, { status: 400 })
+    if (!trimmed) {
+      return NextResponse.json({ error: 'Skill name is required' }, { status: 400 })
     }
-
-    const employeeResult = await pool.query('SELECT id, created_by FROM users WHERE id = $1', [employeeId])
-    const employee = employeeResult.rows[0]
-    if (!employee || (actor.role !== 'admin' && employee.created_by !== actor.sub)) {
+    if (!(await canManageEmployeeSkills(actor, employeeId))) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const result = await pool.query('INSERT INTO skills (user_id, name, type) VALUES ($1, $2, $3) RETURNING id, name, type', [
+    const employeeResult = await pool.query("SELECT id FROM users WHERE id = $1 AND role = 'employee'", [
       employeeId,
-      name,
-      type,
     ])
+    if (!employeeResult.rows[0]) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
 
-    return NextResponse.json({ skill: result.rows[0] }, { status: 201 })
+    const inserted = await pool.query(
+      `INSERT INTO employee_skills (user_id, name, added_by, rating) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, name) DO NOTHING
+       RETURNING id, name, rating, created_at`,
+      [employeeId, trimmed, actor.sub, clampedStars],
+    )
+    if (!inserted.rows[0]) {
+      return NextResponse.json({ error: 'That skill is already on this employee’s list' }, { status: 409 })
+    }
+
+    await logActivity({
+      userId: employeeId,
+      action: 'skill_added',
+      description: `Skill added: ${trimmed} (${clampedStars}★)`,
+    })
+
+    return NextResponse.json({ skill: inserted.rows[0] }, { status: 201 })
   },
-  { roles: ['leader', 'admin'] },
+  { roles: ['leader', 'manager', 'admin'] },
 )

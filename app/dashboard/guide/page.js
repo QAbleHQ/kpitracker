@@ -83,10 +83,6 @@ const FAQS = [
     q: 'I assigned a KPI to 12 people at once — it only let me pick 10',
     a: 'Bulk-assign is capped at 10 employees × 5 KPIs per action, to keep the confirmation list manageable. Repeat the bulk-assign action for the remainder.',
   },
-  {
-    q: 'My login code is always 123456 in development',
-    a: 'That’s expected outside production — the dev environment always issues a fixed code instead of emailing a real one, so you can test the login flow without an inbox.',
-  },
 ]
 
 function Cell({ value }) {

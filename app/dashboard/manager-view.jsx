@@ -1,4 +1,5 @@
 import { AnimatedBar, RadialProgress } from './animated-progress.jsx'
+import SkilledEmployees from './skilled-employees.jsx'
 
 const MODULE_LABELS = { general: 'KPIs', soft: 'Soft KPI Skill', hard: 'Hard KPI Skill' }
 
@@ -46,7 +47,7 @@ function TopEmployees({ employees }) {
   )
 }
 
-export default function ManagerView({ user, leaders, totals, topEmployees }) {
+export default function ManagerView({ user, leaders, totals, topEmployees, skilledEmployees }) {
   return (
     <div>
       <div className="content-header">
@@ -82,6 +83,8 @@ export default function ManagerView({ user, leaders, totals, topEmployees }) {
       </div>
 
       <TopEmployees employees={topEmployees} />
+
+      <SkilledEmployees fourStar={skilledEmployees?.fourStar} fiveStar={skilledEmployees?.fiveStar} />
 
       <h3 className="section-heading">By leader</h3>
 

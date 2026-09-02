@@ -4,13 +4,27 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import CommentsThread from '../../comments-thread.jsx'
 import BackButton from '../../back-button.jsx'
-import { AnimatedBar } from '../../animated-progress.jsx'
+import { AnimatedBar, RadialProgress } from '../../animated-progress.jsx'
 import { formatDate } from '../../../../lib/date.js'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
   in_progress: 'In progress',
   done: 'Done',
+}
+
+const MODULE_LABEL = { soft: 'Soft KPI Skill', hard: 'Hard KPI Skill' }
+
+function reviewerLabel(role) {
+  if (role === 'employee') return "Leader's Assessment"
+  if (role === 'leader') return "Manager's Assessment"
+  return 'Reviewer Assessment'
+}
+
+// Status always follows progress -- the same rule the server enforces and milestones already
+// use -- so it's never possible to mark something "done" without actually reaching 100%.
+function deriveStatus(percent) {
+  return percent >= 100 ? 'done' : percent > 0 ? 'in_progress' : 'not_started'
 }
 
 function MilestoneItem({ milestone }) {
@@ -44,8 +58,13 @@ function MilestoneItem({ milestone }) {
     <div className="milestone-item">
       <div className="milestone-title-row">
         <span className="milestone-title">{milestone.title}</span>
-        {milestone.progress_percent >= 100 && <span className="milestone-done">✓ Done</span>}
+        {progressPercent >= 100 ? (
+          <span className="milestone-done">✓ Done</span>
+        ) : (
+          <span className="kpi-meta">{progressPercent}%</span>
+        )}
       </div>
+      <AnimatedBar value={progressPercent} />
       <div className="milestone-controls-row">
         <input
           type="range"
@@ -70,12 +89,14 @@ function MilestoneItem({ milestone }) {
   )
 }
 
-function ManualProgressControls({ kpi }) {
+function ManualProgressControls({ kpi, progressPercent, setProgressPercent }) {
   const router = useRouter()
-  const [status, setStatus] = useState(kpi.status)
-  const [progressPercent, setProgressPercent] = useState(kpi.progress_percent)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const percent = Number(progressPercent) || 0
+  const liveStatus = deriveStatus(percent)
+  const dirty = percent !== kpi.progress_percent
 
   async function handleSave() {
     setSaving(true)
@@ -84,7 +105,7 @@ function ManualProgressControls({ kpi }) {
       const res = await fetch(`/api/kpis/${kpi.id}/progress`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, progressPercent: Number(progressPercent), notes: kpi.notes ?? null }),
+        body: JSON.stringify({ progressPercent: percent, notes: kpi.notes ?? null }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to save')
@@ -97,31 +118,49 @@ function ManualProgressControls({ kpi }) {
   }
 
   return (
-    <div className="kpi-controls">
-      <select value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="not_started">Not started</option>
-        <option value="in_progress">In progress</option>
-        <option value="done">Done</option>
-      </select>
-      <input
-        type="number"
-        min="0"
-        max="100"
-        value={progressPercent}
-        onChange={(e) => setProgressPercent(e.target.value)}
-        style={{ width: 70 }}
-      />
-      <span>%</span>
-      <button onClick={handleSave} disabled={saving}>
-        {saving ? 'Saving...' : 'Save'}
-      </button>
+    <div>
+      <AnimatedBar value={percent} />
+      <div className="kpi-progress-form">
+        <label className="kpi-control-field">
+          <span className="kpi-control-label">Progress</span>
+          <div className="kpi-progress-input">
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={progressPercent}
+              onChange={(e) => setProgressPercent(e.target.value)}
+            />
+            <span>%</span>
+          </div>
+        </label>
+        <label className="kpi-control-field">
+          <span className="kpi-control-label">Status</span>
+          <span className={`badge ${liveStatus}`}>{STATUS_LABEL[liveStatus]}</span>
+        </label>
+        <button onClick={handleSave} disabled={saving || !dirty}>
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
       {error && <p className="error">{error}</p>}
+      <p className="kpi-meta kpi-status-hint">Status updates automatically once progress reaches 100%.</p>
     </div>
   )
 }
 
 export default function KpiDetailView({ kpi, milestones, currentUser, backHref }) {
   const hasMilestones = milestones.length > 0
+  const doneMilestones = milestones.filter((m) => m.progress_percent >= 100).length
+  const hasReviewer = currentUser.role === 'employee' || currentUser.role === 'leader'
+
+  // Owned here (not inside ManualProgressControls) so the title badge and the summary card
+  // above the form reflect the same live, not-yet-saved value as you edit -- not the stale
+  // last-saved one, which used to show a different status than the form right below it.
+  const [progressPercent, setProgressPercent] = useState(kpi.progress_percent)
+  const livePercent = Number(progressPercent) || 0
+  const liveStatus = deriveStatus(livePercent)
+  const displayPercent = hasMilestones ? kpi.progress_percent : livePercent
+  const displayStatus = hasMilestones ? kpi.status : liveStatus
 
   return (
     <div>
@@ -130,7 +169,10 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
           <BackButton href={backHref} />
           <div className="detail-title-row">
             <h1>{kpi.name}</h1>
-            <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
+            <span className={`badge ${displayStatus}`}>{STATUS_LABEL[displayStatus]}</span>
+            {MODULE_LABEL[kpi.kpi_type] && (
+              <span className={`module-badge module-badge-${kpi.kpi_type}`}>{MODULE_LABEL[kpi.kpi_type]}</span>
+            )}
           </div>
         </div>
       </div>
@@ -147,9 +189,20 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
             {kpi.skill_type === 'soft' ? 'Soft skill' : 'Hard skill'}: {kpi.skill_name}
           </p>
         )}
+      </div>
 
-        <h4 className="kpi-comments-heading">Progress</h4>
-        {!hasMilestones && <AnimatedBar value={kpi.progress_percent} />}
+      <div className="card detail-stat-row">
+        <RadialProgress value={displayPercent} size={56} strokeWidth={5} />
+        <div>
+          <div className="stat-value">{displayPercent}%</div>
+          <span className="stat-label">
+            {hasMilestones ? `${doneMilestones}/${milestones.length} milestones done` : STATUS_LABEL[displayStatus]}
+          </span>
+        </div>
+      </div>
+
+      <div className="card">
+        <h4 className="kpi-comments-heading">Your Progress</h4>
         {hasMilestones ? (
           <div className="milestone-list">
             {milestones.map((m) => (
@@ -157,14 +210,53 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
             ))}
           </div>
         ) : (
-          <ManualProgressControls kpi={kpi} />
+          <ManualProgressControls kpi={kpi} progressPercent={progressPercent} setProgressPercent={setProgressPercent} />
         )}
       </div>
 
       <div className="card">
-        <h4 className="kpi-comments-heading">Comments</h4>
-        <CommentsThread kpiId={kpi.id} subjectUserId={currentUser.id} currentUserId={currentUser.id} />
+        <h4 className="kpi-comments-heading">Self-progress Comments</h4>
+        <CommentsThread kpiId={kpi.id} subjectUserId={currentUser.id} currentUserId={currentUser.id} track="self" />
       </div>
+
+      {hasReviewer && (
+        <>
+          <div className="card assessment-card">
+            <div className="assessment-heading">
+              <span className="assessment-icon" aria-hidden="true">
+                ★
+              </span>
+              <h4 className="kpi-comments-heading">{reviewerLabel(currentUser.role)}</h4>
+            </div>
+            <div className="detail-stat-row">
+              <RadialProgress value={kpi.reviewer_progress_percent ?? 0} size={56} strokeWidth={5} />
+              <div>
+                <div className="stat-value">{kpi.reviewer_progress_percent ?? 0}%</div>
+                <span className={`badge ${kpi.reviewer_status || 'not_started'}`}>
+                  {STATUS_LABEL[kpi.reviewer_status || 'not_started']}
+                </span>
+              </div>
+            </div>
+            {kpi.reviewer_notes && <p className="kpi-meta">Notes: {kpi.reviewer_notes}</p>}
+          </div>
+
+          <div className="card assessment-card">
+            <div className="assessment-heading">
+              <span className="assessment-icon" aria-hidden="true">
+                ★
+              </span>
+              <h4 className="kpi-comments-heading">Assessment Comments</h4>
+            </div>
+            <CommentsThread
+              kpiId={kpi.id}
+              subjectUserId={currentUser.id}
+              currentUserId={currentUser.id}
+              track="review"
+              readOnly
+            />
+          </div>
+        </>
+      )}
     </div>
   )
 }

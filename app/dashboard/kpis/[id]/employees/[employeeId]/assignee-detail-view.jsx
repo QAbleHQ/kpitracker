@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import CommentsThread from '../../../../comments-thread.jsx'
 import BackButton from '../../../../back-button.jsx'
-import { AnimatedBar } from '../../../../animated-progress.jsx'
+import { AnimatedBar, RadialProgress } from '../../../../animated-progress.jsx'
 import { formatDate } from '../../../../../../lib/date.js'
 
 const STATUS_LABEL = {
@@ -11,7 +13,81 @@ const STATUS_LABEL = {
   done: 'Done',
 }
 
-export default function AssigneeDetailView({ kpi, assignment, milestones, currentUserId }) {
+// Status always follows progress -- same rule the server enforces everywhere else -- so the
+// reviewer can't mark something "done" without actually setting it to 100%.
+function deriveStatus(percent) {
+  return percent >= 100 ? 'done' : percent > 0 ? 'in_progress' : 'not_started'
+}
+
+function reviewerLabel(role) {
+  if (role === 'employee') return "Leader's Assessment"
+  if (role === 'leader') return "Manager's Assessment"
+  return 'Reviewer Assessment'
+}
+
+function ReviewProgressForm({ kpiId, employeeId, assignment }) {
+  const router = useRouter()
+  const [progressPercent, setProgressPercent] = useState(assignment.reviewer_progress_percent)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const percent = Number(progressPercent) || 0
+  const liveStatus = deriveStatus(percent)
+  const dirty = percent !== assignment.reviewer_progress_percent
+
+  async function handleSave() {
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/kpis/${kpiId}/review-progress`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employeeId, progressPercent: percent, notes: assignment.reviewer_notes ?? null }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Failed to save')
+      router.refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <div className="detail-stat-row">
+        <RadialProgress value={percent} size={56} strokeWidth={5} />
+        <div>
+          <div className="stat-value">{percent}%</div>
+          <span className={`badge ${liveStatus}`}>{STATUS_LABEL[liveStatus]}</span>
+        </div>
+      </div>
+      <div className="kpi-progress-form">
+        <label className="kpi-control-field">
+          <span className="kpi-control-label">Your assessment</span>
+          <div className="kpi-progress-input">
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={progressPercent}
+              onChange={(e) => setProgressPercent(e.target.value)}
+            />
+            <span>%</span>
+          </div>
+        </label>
+        <button onClick={handleSave} disabled={saving || !dirty}>
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <p className="kpi-meta kpi-status-hint">Status updates automatically once progress reaches 100%.</p>
+    </div>
+  )
+}
+
+export default function AssigneeDetailView({ kpi, assignment, milestones, currentUserId, canEditReview }) {
   const hasMilestones = milestones.length > 0
 
   return (
@@ -34,7 +110,7 @@ export default function AssigneeDetailView({ kpi, assignment, milestones, curren
           </p>
         )}
 
-        <h4 className="kpi-comments-heading">Progress</h4>
+        <h4 className="kpi-comments-heading">{assignment.name || assignment.email}&rsquo;s Progress</h4>
         {hasMilestones ? (
           <div className="milestone-list">
             {milestones.map((m) => (
@@ -64,8 +140,39 @@ export default function AssigneeDetailView({ kpi, assignment, milestones, curren
       </div>
 
       <div className="card">
-        <h4 className="kpi-comments-heading">Comments</h4>
-        <CommentsThread kpiId={kpi.id} subjectUserId={assignment.id} currentUserId={currentUserId} />
+        <h4 className="kpi-comments-heading">Self-progress Comments</h4>
+        <CommentsThread kpiId={kpi.id} subjectUserId={assignment.id} currentUserId={currentUserId} track="self" />
+      </div>
+
+      <div className="card assessment-card">
+        <div className="assessment-heading">
+          <span className="assessment-icon" aria-hidden="true">
+            ★
+          </span>
+          <h4 className="kpi-comments-heading">{reviewerLabel(assignment.role)}</h4>
+        </div>
+        {canEditReview ? (
+          <ReviewProgressForm kpiId={kpi.id} employeeId={assignment.id} assignment={assignment} />
+        ) : (
+          <div className="detail-stat-row">
+            <RadialProgress value={assignment.reviewer_progress_percent} size={56} strokeWidth={5} />
+            <div>
+              <div className="stat-value">{assignment.reviewer_progress_percent}%</div>
+              <span className={`badge ${assignment.reviewer_status}`}>{STATUS_LABEL[assignment.reviewer_status]}</span>
+            </div>
+          </div>
+        )}
+        {assignment.reviewer_notes && <p className="kpi-meta">Notes: {assignment.reviewer_notes}</p>}
+      </div>
+
+      <div className="card assessment-card">
+        <div className="assessment-heading">
+          <span className="assessment-icon" aria-hidden="true">
+            ★
+          </span>
+          <h4 className="kpi-comments-heading">Assessment Comments</h4>
+        </div>
+        <CommentsThread kpiId={kpi.id} subjectUserId={assignment.id} currentUserId={currentUserId} track="review" />
       </div>
     </div>
   )

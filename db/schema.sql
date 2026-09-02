@@ -134,3 +134,41 @@ CREATE TABLE IF NOT EXISTS activity_log (
 );
 CREATE INDEX IF NOT EXISTS idx_activity_log_user_id ON activity_log(user_id);
 CREATE INDEX IF NOT EXISTS idx_activity_log_created_at ON activity_log(created_at);
+
+-- Auto-posted comments (progress/milestone updates), so the thread shows a running log of
+-- what changed alongside actual conversation. Rendered distinctly from real comments.
+ALTER TABLE kpi_comments ADD COLUMN IF NOT EXISTS is_system BOOLEAN NOT NULL DEFAULT false;
+
+-- Second, independent progress track per assignment: the assignee tracks their own progress
+-- (the existing status/progress_percent/notes columns above); their reviewer -- the assignee's
+-- leader if they're an employee, or the assignee's manager if they're a leader -- tracks a
+-- separate assessment here. Neither track can move the other.
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS reviewer_status TEXT NOT NULL DEFAULT 'not_started'
+  CHECK (reviewer_status IN ('not_started', 'in_progress', 'done'));
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS reviewer_progress_percent SMALLINT NOT NULL DEFAULT 0
+  CHECK (reviewer_progress_percent BETWEEN 0 AND 100);
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS reviewer_notes TEXT;
+
+-- Which track a comment belongs to, so the assignee's self-progress thread and the reviewer's
+-- assessment thread stay completely separate conversations on the same KPI.
+ALTER TABLE kpi_comments ADD COLUMN IF NOT EXISTS track TEXT NOT NULL DEFAULT 'self'
+  CHECK (track IN ('self', 'review'));
+
+-- A simple skill-tag profile per employee -- separate from the KPI/progress-tracked
+-- Soft/Hard KPI Skill modules above. Only a leader/manager/admin can add or remove entries;
+-- the employee themselves can only view their own. added_by is kept for an audit trail even
+-- if that user is later removed.
+CREATE TABLE IF NOT EXISTS employee_skills (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_employee_skills_user_id ON employee_skills(user_id);
+
+-- Proficiency rating, 1-5 stars, set when a skill is added and adjustable later by whoever can
+-- manage that employee's skills. 4-5 stars render gold in the UI to flag expert-level skills.
+ALTER TABLE employee_skills ADD COLUMN IF NOT EXISTS rating SMALLINT NOT NULL DEFAULT 3
+  CHECK (rating BETWEEN 1 AND 5);

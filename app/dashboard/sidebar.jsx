@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import LogoutButton from './logout-button.jsx'
 import NotificationBell from './notification-bell.jsx'
+import SelfActivityLink from './activity-modal.jsx'
 
 const ROLE_LABEL = {
   admin: 'Admin',
@@ -20,6 +21,7 @@ const NAV_ITEMS = {
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/skillsets', label: 'Skillsets' },
     { href: '/dashboard/guide', label: 'User Guide' },
   ],
   leader: [
@@ -30,10 +32,12 @@ const NAV_ITEMS = {
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/kpis/assigned-to-me', label: 'Assigned to Me' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/skillsets', label: 'Skillsets' },
     { href: '/dashboard/guide', label: 'User Guide' },
   ],
   employee: [
     { href: '/dashboard', label: 'My KPIs' },
+    { href: '/dashboard/skillsets', label: 'Skillsets' },
     { href: '/dashboard/guide', label: 'User Guide' },
   ],
   manager: [
@@ -43,6 +47,7 @@ const NAV_ITEMS = {
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
     { href: '/dashboard/assignments', label: 'Assignments' },
+    { href: '/dashboard/skillsets', label: 'Skillsets' },
     { href: '/dashboard/guide', label: 'User Guide' },
   ],
 }
@@ -75,6 +80,7 @@ export default function Sidebar({ user }) {
           <div className="admin-user-name">{user.name || user.email}</div>
           <div className="admin-user-role">{ROLE_LABEL[user.role]}</div>
         </div>
+        <SelfActivityLink userId={user.id} name={user.name || user.email} />
         <LogoutButton />
       </div>
     </aside>

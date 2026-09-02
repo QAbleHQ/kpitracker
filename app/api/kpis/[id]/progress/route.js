@@ -2,21 +2,21 @@ import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
 import { logActivity } from '../../../../../lib/activity.js'
-
-const VALID_STATUSES = ['not_started', 'in_progress', 'done']
+import { postSystemComment } from '../../../../../lib/comments.js'
 
 export const PATCH = withAuth(
   async (req, { params }, actor) => {
     const kpiId = Number(params.id)
-    const { status, progressPercent, notes, employeeId } = await req.json()
+    const { progressPercent, notes, employeeId } = await req.json()
 
-    if (!VALID_STATUSES.includes(status)) {
-      return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
-    }
     const percent = Number(progressPercent)
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
       return NextResponse.json({ error: 'progressPercent must be an integer between 0 and 100' }, { status: 400 })
     }
+    // Status is always derived from progress, never chosen independently -- the same rule
+    // milestone-based KPIs already use in recomputeAssignmentProgress -- so no one can mark a
+    // KPI "done" without actually reaching 100%.
+    const status = percent >= 100 ? 'done' : percent > 0 ? 'in_progress' : 'not_started'
 
     const targetUserId = actor.role === 'admin' ? Number(employeeId) : actor.sub
     if (!targetUserId || Number.isNaN(targetUserId)) {
@@ -33,12 +33,9 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    await logActivity({
-      userId: targetUserId,
-      action: 'progress_update',
-      description: `Updated progress to ${percent}% (${status.replace('_', ' ')})`,
-      kpiId,
-    })
+    const description = `Updated progress to ${percent}% (${status.replace('_', ' ')})`
+    await logActivity({ userId: targetUserId, action: 'progress_update', description, kpiId })
+    await postSystemComment({ kpiId, subjectUserId: targetUserId, authorId: actor.sub, body: description })
 
     return NextResponse.json({ assignment: result.rows[0] })
   },

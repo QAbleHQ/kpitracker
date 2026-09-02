@@ -3,6 +3,7 @@ import { pool } from '../../../../lib/db.js'
 import { withAuth } from '../../../../lib/withAuth.js'
 import { recomputeAssignmentProgress } from '../../../../lib/milestones.js'
 import { logActivity } from '../../../../lib/activity.js'
+import { postSystemComment } from '../../../../lib/comments.js'
 
 async function loadMilestoneWithAccess(milestoneId, actor) {
   const result = await pool.query(
@@ -66,11 +67,13 @@ export const PATCH = withAuth(
     if (milestone.user_id != null) {
       await recomputeAssignmentProgress(milestone.kpi_id, milestone.user_id)
       if (progressPercent !== undefined) {
-        await logActivity({
-          userId: milestone.user_id,
-          action: 'milestone_update',
-          description: `Updated milestone "${nextTitle}" to ${nextProgress}%`,
+        const description = `Updated milestone "${nextTitle}" to ${nextProgress}%`
+        await logActivity({ userId: milestone.user_id, action: 'milestone_update', description, kpiId: milestone.kpi_id })
+        await postSystemComment({
           kpiId: milestone.kpi_id,
+          subjectUserId: milestone.user_id,
+          authorId: actor.sub,
+          body: description,
         })
       }
     }
@@ -96,10 +99,22 @@ export const DELETE = withAuth(
       await pool.query('DELETE FROM milestones WHERE id = $1', [milestoneId])
       for (const { user_id } of instancesResult.rows) {
         await recomputeAssignmentProgress(milestone.kpi_id, user_id)
+        await logActivity({
+          userId: user_id,
+          action: 'milestone_removed',
+          description: `Milestone "${milestone.title}" removed`,
+          kpiId: milestone.kpi_id,
+        })
       }
     } else {
       await pool.query('DELETE FROM milestones WHERE id = $1', [milestoneId])
       await recomputeAssignmentProgress(milestone.kpi_id, milestone.user_id)
+      await logActivity({
+        userId: milestone.user_id,
+        action: 'milestone_removed',
+        description: `Milestone "${milestone.title}" removed`,
+        kpiId: milestone.kpi_id,
+      })
     }
 
     return NextResponse.json({ message: 'Deleted' })

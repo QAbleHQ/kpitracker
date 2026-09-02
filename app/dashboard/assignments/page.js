@@ -15,10 +15,11 @@ export default async function AssignmentsPage() {
   const isLeader = user.role === 'leader'
   const isManager = user.role === 'manager'
 
-  // A leader sees KPIs they created; a manager sees their leaders' KPIs plus their own;
-  // an admin sees everything. This mirrors the scoping used on the Employees page.
+  // A leader sees KPIs they created plus any their own manager created (they can assign those
+  // to their team too); a manager sees their leaders' KPIs plus their own; an admin sees
+  // everything. This mirrors the scoping used on the KPI list pages.
   const totalWhere = isLeader
-    ? 'WHERE k.created_by = $1'
+    ? `WHERE (k.created_by = $1 OR k.created_by = (SELECT manager_id FROM users WHERE id = $1))`
     : isManager
       ? `WHERE k.created_by = $1 OR k.created_by IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1)`
       : ''
@@ -30,7 +31,7 @@ export default async function AssignmentsPage() {
   // Rows are scoped by the assignee's own place in the org, not by who created the KPI, so a
   // leader/manager sees assignments on shared KPIs too, not just ones they personally made.
   const rowsWhere = isLeader
-    ? 'WHERE k.created_by = $1'
+    ? `WHERE u.role = 'employee' AND u.leader_id = $1`
     : isManager
       ? `WHERE (u.role = 'leader' AND u.manager_id = $1)
             OR (u.role = 'employee' AND u.leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))`

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Toast from '../toast.jsx'
 import AssigneeCountBadge from '../assignee-count-badge.jsx'
+import EmployeeAssignChecklist from '../employee-assign-checklist.jsx'
 import { AnimatedBar } from '../animated-progress.jsx'
 import { formatDate } from '../../../lib/date.js'
 
@@ -53,6 +54,33 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
     }
   }
 
+  function isFullyAssigned(e) {
+    const assignedCount = kpis.filter((k) => k.assignees.some((a) => a.id === e.id)).length
+    return kpiIds.length > 0 && assignedCount === kpiIds.length
+  }
+
+  function hintFor(e) {
+    const assignedCount = kpis.filter((k) => k.assignees.some((a) => a.id === e.id)).length
+    if (isFullyAssigned(e)) return 'already assigned'
+    if (assignedCount > 0) return `already on ${assignedCount}/${kpiIds.length}`
+    return null
+  }
+
+  function isDisabled(e) {
+    return isFullyAssigned(e) || (!selectedIds.has(e.id) && selectedIds.size >= MAX_BULK_EMPLOYEES)
+  }
+
+  function selectAll(ids) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (next.size >= MAX_BULK_EMPLOYEES) break
+        next.add(id)
+      }
+      return next
+    })
+  }
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -64,35 +92,24 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
             ×
           </button>
         </div>
-        <p className="kpi-meta">
-          Select up to {MAX_BULK_EMPLOYEES} employees ({selectedIds.size}/{MAX_BULK_EMPLOYEES} selected):
+        <p className="kpi-meta assign-limit-note">
+          Select up to {MAX_BULK_EMPLOYEES} employees
+          <span className="assign-count-chip">
+            {selectedIds.size}/{MAX_BULK_EMPLOYEES}
+          </span>
         </p>
         {employees.length === 0 ? (
           <p className="kpi-meta">No employees to assign yet.</p>
         ) : (
-          <div className="assign-checklist">
-            {employees.map((e) => {
-              const assignedCount = kpis.filter((k) => k.assignees.some((a) => a.id === e.id)).length
-              const fullyAssigned = kpiIds.length > 0 && assignedCount === kpiIds.length
-              const checked = selectedIds.has(e.id)
-              const disabled = fullyAssigned || (!checked && selectedIds.size >= MAX_BULK_EMPLOYEES)
-              return (
-                <label key={e.id} className="assign-checkbox-row">
-                  <input type="checkbox" checked={checked} disabled={disabled} onChange={() => toggle(e.id)} />
-                  <span>{e.name || e.email}</span>
-                  {e.role === 'leader' && <span className="kpi-meta"> (Leader)</span>}
-                  {fullyAssigned ? (
-                    <span className="kpi-meta"> · already assigned</span>
-                  ) : assignedCount > 0 ? (
-                    <span className="kpi-meta">
-                      {' '}
-                      · already on {assignedCount}/{kpiIds.length}
-                    </span>
-                  ) : null}
-                </label>
-              )
-            })}
-          </div>
+          <EmployeeAssignChecklist
+            employees={employees}
+            selectedIds={selectedIds}
+            onToggle={toggle}
+            getHint={hintFor}
+            getDisabled={isDisabled}
+            onSelectAll={selectAll}
+            onClearAll={() => setSelectedIds(new Set())}
+          />
         )}
         {error && <p className="error">{error}</p>}
         <div className="modal-footer">
@@ -100,7 +117,7 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
             Cancel
           </button>
           <button type="button" onClick={handleSave} disabled={saving || employees.length === 0}>
-            {saving ? 'Assigning...' : 'Assign'}
+            {saving ? 'Assigning...' : `Assign${selectedIds.size ? ` (${selectedIds.size})` : ''}`}
           </button>
         </div>
       </div>
@@ -148,7 +165,7 @@ function AssignControls({ kpi, employees, onDone }) {
 
   if (employees.length === 0) {
     return (
-      <div className="assign-multi">
+      <div className="assign-panel">
         <p className="kpi-meta">No employees to assign yet.</p>
         <button className="secondary" onClick={onDone}>
           Close
@@ -158,17 +175,18 @@ function AssignControls({ kpi, employees, onDone }) {
   }
 
   return (
-    <div className="assign-multi">
-      <p className="kpi-meta">Select everyone this KPI applies to:</p>
-      <div className="assign-checklist">
-        {employees.map((e) => (
-          <label key={e.id} className="assign-checkbox-row">
-            <input type="checkbox" checked={selectedIds.has(e.id)} onChange={() => toggle(e.id)} />
-            <span>{e.name || e.email}</span>
-            {e.role === 'leader' && <span className="kpi-meta"> (Leader)</span>}
-          </label>
-        ))}
+    <div className="assign-panel">
+      <div className="assign-panel-header">
+        <span className="assign-panel-title">Select everyone this KPI applies to</span>
+        <span className="assign-count-chip">{selectedIds.size} selected</span>
       </div>
+      <EmployeeAssignChecklist
+        employees={employees}
+        selectedIds={selectedIds}
+        onToggle={toggle}
+        onSelectAll={(ids) => setSelectedIds((prev) => new Set([...prev, ...ids]))}
+        onClearAll={() => setSelectedIds(new Set())}
+      />
       <div className="kpi-controls">
         <button onClick={handleSave} disabled={saving}>
           {saving ? 'Saving...' : 'Save'}

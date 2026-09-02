@@ -42,9 +42,39 @@ async function loadLeaderOverview(leaderId) {
   return { employeeCount, totalKpis, overallAvgProgress, kpiProgress: stats.general, softProgress: stats.soft, hardProgress: stats.hard }
 }
 
+// scopeSql/params restrict which employees count -- 'true'/[] for org-wide (admin), a leader_id
+// match for leaders, or a subquery over leaders reporting to a manager. An employee with both a
+// 4-star and a 5-star skill lands in both groups, but only carrying the skills that earned each tier.
+async function loadSkilledEmployees(scopeSql, params) {
+  const result = await pool.query(
+    `SELECT u.id, u.name, u.email, es.name AS skill_name, es.rating
+     FROM employee_skills es
+     JOIN users u ON u.id = es.user_id
+     WHERE es.rating >= 4 AND u.role = 'employee' AND ${scopeSql}
+     ORDER BY es.rating DESC, u.name, es.name`,
+    params,
+  )
+
+  const byEmployee = new Map()
+  for (const row of result.rows) {
+    if (!byEmployee.has(row.id)) {
+      byEmployee.set(row.id, { id: row.id, name: row.name, email: row.email, fourStarSkills: [], fiveStarSkills: [] })
+    }
+    const entry = byEmployee.get(row.id)
+    if (row.rating === 5) entry.fiveStarSkills.push(row.skill_name)
+    else entry.fourStarSkills.push(row.skill_name)
+  }
+
+  const all = Array.from(byEmployee.values())
+  return {
+    fourStar: all.filter((e) => e.fourStarSkills.length > 0),
+    fiveStar: all.filter((e) => e.fiveStarSkills.length > 0),
+  }
+}
+
 async function loadEmployeeKpis(employeeId) {
   const result = await pool.query(
-    `SELECT k.id, k.name, k.description,
+    `SELECT k.id, k.name, k.description, k.kpi_type,
             to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
             ka.status, ka.progress_percent, ka.notes,
             s.name AS skill_name, s.type AS skill_type
@@ -168,14 +198,28 @@ export default async function DashboardPage() {
 
   if (user.role === 'leader') {
     const overview = await loadLeaderOverview(user.id)
-    return <LeaderOverview user={user} {...overview} />
+    const skilledEmployees = await loadSkilledEmployees('u.leader_id = $1', [user.id])
+    return <LeaderOverview user={user} {...overview} skilledEmployees={skilledEmployees} />
   }
 
   if (user.role === 'employee') {
     const kpis = await loadEmployeeKpis(user.id)
-    return <EmployeeView user={user} kpis={kpis} />
+    const skillsResult = await pool.query(
+      'SELECT id, name, rating FROM employee_skills WHERE user_id = $1 ORDER BY name',
+      [user.id],
+    )
+    return <EmployeeView user={user} kpis={kpis} skills={skillsResult.rows} />
   }
 
   const { leaders, totals, topEmployees } = await loadManagerData(user.id)
-  return <ManagerView user={user} leaders={leaders} totals={totals} topEmployees={topEmployees} />
+  const skilledEmployees =
+    user.role === 'admin'
+      ? await loadSkilledEmployees('true', [])
+      : await loadSkilledEmployees(
+          "u.leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1)",
+          [user.id],
+        )
+  return (
+    <ManagerView user={user} leaders={leaders} totals={totals} topEmployees={topEmployees} skilledEmployees={skilledEmployees} />
+  )
 }

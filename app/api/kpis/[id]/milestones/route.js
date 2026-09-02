@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
 import { copyMilestoneTemplatesToAssignment } from '../../../../../lib/milestones.js'
+import { logActivity } from '../../../../../lib/activity.js'
 
 async function canManageKpi(kpiId, actor) {
   if (actor.role === 'admin') return true
@@ -29,6 +30,7 @@ export const POST = withAuth(
     const assigneesResult = await pool.query('SELECT user_id FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
     for (const { user_id } of assigneesResult.rows) {
       await copyMilestoneTemplatesToAssignment(kpiId, user_id)
+      await logActivity({ userId: user_id, action: 'milestone_added', description: `New milestone "${title}" added`, kpiId })
     }
 
     return NextResponse.json({ milestone: result.rows[0] }, { status: 201 })

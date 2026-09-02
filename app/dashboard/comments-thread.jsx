@@ -18,7 +18,7 @@ function formatTime(iso) {
   })
 }
 
-export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) {
+export default function CommentsThread({ kpiId, subjectUserId, currentUserId, track = 'self', readOnly = false }) {
   const [comments, setComments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -27,7 +27,7 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
   const [taggableUsers, setTaggableUsers] = useState([])
   const [selectedTagIds, setSelectedTagIds] = useState([])
 
-  const query = subjectUserId ? `?employeeId=${subjectUserId}` : ''
+  const query = `?track=${track}${subjectUserId ? `&employeeId=${subjectUserId}` : ''}`
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -49,11 +49,12 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
   }, [load])
 
   useEffect(() => {
+    if (readOnly) return
     fetch('/api/notifications/taggable')
       .then((res) => res.json())
       .then((data) => setTaggableUsers(data.users || []))
       .catch(() => setTaggableUsers([]))
-  }, [])
+  }, [readOnly])
 
   function toggleTag(id) {
     setSelectedTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -68,7 +69,7 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
       const res = await fetch(`/api/kpis/${kpiId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: trimmed, employeeId: subjectUserId, taggedUserIds: selectedTagIds }),
+        body: JSON.stringify({ body: trimmed, employeeId: subjectUserId, taggedUserIds: selectedTagIds, track }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to send comment')
@@ -91,6 +92,16 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
       ) : (
         <div className="comments-list">
           {comments.map((c) => {
+            if (c.isSystem) {
+              return (
+                <div key={c.id} className="comment-item-system">
+                  <span className="comment-system-text">
+                    <strong>{c.author.name || c.author.email}</strong> {c.body}
+                    <span className="comment-system-time"> &middot; {formatTime(c.createdAt)}</span>
+                  </span>
+                </div>
+              )
+            }
             const own = c.author.id === currentUserId
             return (
               <div key={c.id} className={`comment-item ${own ? 'own' : ''}`}>
@@ -118,40 +129,46 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId }) 
         </div>
       )}
       {error && <p className="error">{error}</p>}
-      <div className="comment-form">
-        <textarea
-          placeholder="Write a comment..."
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={2}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              handleSend()
-            }
-          }}
-        />
-        <button type="button" onClick={handleSend} disabled={sending || !body.trim()}>
-          {sending ? 'Sending...' : 'Send'}
-        </button>
-      </div>
-      {taggableUsers.length > 0 && (
-        <div className="tag-picker">
-          <span className="kpi-meta">Notify:</span>
-          {taggableUsers.map((u) => {
-            const active = selectedTagIds.includes(u.id)
-            return (
-              <button
-                type="button"
-                key={u.id}
-                className={`tag-picker-option ${active ? 'active' : ''}`}
-                onClick={() => toggleTag(u.id)}
-              >
-                {u.name || u.email}
-              </button>
-            )
-          })}
-        </div>
+      {readOnly ? (
+        <p className="kpi-meta comments-readonly-hint">Only the reviewer can post here.</p>
+      ) : (
+        <>
+          <div className="comment-form">
+            <textarea
+              placeholder="Write a comment..."
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={2}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleSend()
+                }
+              }}
+            />
+            <button type="button" onClick={handleSend} disabled={sending || !body.trim()}>
+              {sending ? 'Sending...' : 'Send'}
+            </button>
+          </div>
+          {taggableUsers.length > 0 && (
+            <div className="tag-picker">
+              <span className="kpi-meta">Notify:</span>
+              {taggableUsers.map((u) => {
+                const active = selectedTagIds.includes(u.id)
+                return (
+                  <button
+                    type="button"
+                    key={u.id}
+                    className={`tag-picker-option ${active ? 'active' : ''}`}
+                    onClick={() => toggleTag(u.id)}
+                  >
+                    {u.name || u.email}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

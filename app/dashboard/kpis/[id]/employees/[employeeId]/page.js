@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { getSession } from '../../../../../../lib/session.js'
 import { pool } from '../../../../../../lib/db.js'
+import { canUpdateReviewerTrack } from '../../../../../../lib/reviewer.js'
 import AssigneeDetailView from './assignee-detail-view.jsx'
 
 export default async function AssigneeDetailPage({ params }) {
@@ -46,7 +47,9 @@ export default async function AssigneeDetailPage({ params }) {
   if (!allowed) notFound()
 
   const assignmentResult = await pool.query(
-    `SELECT ka.status, ka.progress_percent, ka.notes, u.id, u.name, u.email
+    `SELECT ka.status, ka.progress_percent, ka.notes,
+            ka.reviewer_status, ka.reviewer_progress_percent, ka.reviewer_notes,
+            u.id, u.name, u.email, u.role
      FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id
      WHERE ka.kpi_id = $1 AND ka.user_id = $2`,
     [kpiId, employeeId],
@@ -59,6 +62,8 @@ export default async function AssigneeDetailPage({ params }) {
     [kpiId, employeeId],
   )
 
+  const canEditReview = await canUpdateReviewerTrack({ sub: user.id, role: user.role }, employeeId)
+
   return (
     <AssigneeDetailView
       key={`${kpiId}-${employeeId}`}
@@ -66,6 +71,7 @@ export default async function AssigneeDetailPage({ params }) {
       assignment={assignment}
       milestones={milestonesResult.rows}
       currentUserId={user.id}
+      canEditReview={canEditReview}
     />
   )
 }

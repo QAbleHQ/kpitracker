@@ -63,7 +63,8 @@ export default async function KpiDetailPage({ params }) {
     // This takes priority over oversight even for a leader who also has reports on this
     // same shared KPI -- being an assignee always means you can edit your own progress here.
     const assignResult = await pool.query(
-      'SELECT status, progress_percent, notes FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2',
+      `SELECT status, progress_percent, notes, reviewer_status, reviewer_progress_percent, reviewer_notes
+       FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2`,
       [kpiId, user.id],
     )
     const assignment = assignResult.rows[0]

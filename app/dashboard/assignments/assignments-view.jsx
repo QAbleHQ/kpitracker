@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { RadialProgress } from '../animated-progress.jsx'
+import { ActivityButton, ActivityModal } from '../activity-modal.jsx'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -58,91 +59,6 @@ function groupByLeaderThenEmployee(rows) {
 
 function avgOf(rows) {
   return rows.length ? Math.round(rows.reduce((sum, r) => sum + r.progress_percent, 0) / rows.length) : 0
-}
-
-function formatTime(iso) {
-  return new Date(iso).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
-}
-
-function ActivityButton({ userId, name, onOpen }) {
-  if (!userId) return null
-  return (
-    <button
-      type="button"
-      className="secondary activity-button"
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        onOpen({ id: userId, name })
-      }}
-    >
-      Activity
-    </button>
-  )
-}
-
-function ActivityModal({ userId, name, onClose }) {
-  const [activity, setActivity] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    setLoading(true)
-    setError('')
-    fetch(`/api/activity?userId=${userId}`)
-      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.error || 'Failed to load activity')
-        setActivity(data.activity)
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [userId])
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{name}&rsquo;s Activity</h3>
-          <button type="button" className="modal-close-icon" onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </div>
-        {loading ? (
-          <p className="kpi-meta">Loading...</p>
-        ) : error ? (
-          <p className="error">{error}</p>
-        ) : activity.length === 0 ? (
-          <p className="kpi-meta">No activity yet.</p>
-        ) : (
-          <ul className="activity-list">
-            {activity.map((a) => (
-              <li key={a.id} className="activity-item">
-                <span className={`activity-dot activity-dot-${a.action}`} />
-                <div className="activity-item-body">
-                  <div className="activity-item-desc">
-                    {a.description}
-                    {a.kpiName && <span className="kpi-meta"> &middot; {a.kpiName}</span>}
-                  </div>
-                  <div className="activity-item-time">{formatTime(a.createdAt)}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="modal-footer">
-          <button type="button" className="secondary" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 function EmployeeTypeTable({ typeGroup, rows, employeeId }) {

@@ -14,6 +14,38 @@ function useAnimatedValue(value) {
   return display
 }
 
+// True count-up: unlike useAnimatedValue (which just sets a target and lets CSS transition the
+// visual), this interpolates the displayed number itself via requestAnimationFrame, for contexts
+// with no CSS property to animate -- a raw stat like "12 employees".
+function useCountUp(value, duration = 900) {
+  const [display, setDisplay] = useState(0)
+  useEffect(() => {
+    let frame
+    let start = null
+    const target = Number(value) || 0
+    function tick(now) {
+      if (start === null) start = now
+      const t = Math.min((now - start) / duration, 1)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setDisplay(Math.round(target * eased))
+      if (t < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [value, duration])
+  return display
+}
+
+export function CountUp({ value, duration, suffix = '' }) {
+  const display = useCountUp(value, duration)
+  return (
+    <>
+      {display}
+      {suffix}
+    </>
+  )
+}
+
 export function AnimatedBar({ value, className = '' }) {
   const display = useAnimatedValue(value)
   return (

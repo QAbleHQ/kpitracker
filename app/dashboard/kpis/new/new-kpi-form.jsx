@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { useRouter } from '../../../route-progress.jsx'
 import Link from 'next/link'
 import MilestonesManager from '../milestones-manager.jsx'
+import SkillNameField from '../../skill-name-field.jsx'
+import { KPI_NAME_OPTIONS } from '../../kpi-options.js'
+import { KPI_MEASURE_OPTIONS } from '../../kpi-measure-options.js'
 
 export default function NewKpiForm() {
   const router = useRouter()
@@ -69,18 +72,22 @@ export default function NewKpiForm() {
       </div>
       <div className="card">
         <form className="assign-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="KPI name"
+          <SkillNameField
+            options={KPI_NAME_OPTIONS}
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
+            onChange={setName}
+            disabled={saving}
+            placeholder="KPI name"
+            selectPlaceholder="Select a KPI..."
           />
-          <input
-            type="text"
-            placeholder="Description"
+          <SkillNameField
+            options={KPI_MEASURE_OPTIONS}
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
+            disabled={saving}
+            required={false}
+            placeholder="KPI - What it measures"
+            selectPlaceholder="Select what this KPI measures..."
           />
           <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
           <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />

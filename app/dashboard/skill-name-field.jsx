@@ -4,11 +4,19 @@ import { useState } from 'react'
 
 const CUSTOM_VALUE = '__custom__'
 
-// Name picker used by the Soft/Hard KPI Skill create/edit forms: a dropdown of predefined
-// skill names, plus a "type it in myself" escape hatch for anything not on the list. Starts
-// in manual mode if the current value isn't one of the options (e.g. editing an older item
-// created before this list existed, or a previously-typed custom name).
-export default function SkillNameField({ options, value, onChange, disabled }) {
+// Name picker used by the Soft/Hard KPI Skill and (general) KPI create/edit forms: a dropdown
+// of predefined names, plus a "type it in myself" escape hatch for anything not on the list.
+// Starts in manual mode if the current value isn't one of the options (e.g. editing an older
+// item created before this list existed, or a previously-typed custom name).
+export default function SkillNameField({
+  options,
+  value,
+  onChange,
+  disabled,
+  placeholder = 'Skill name',
+  selectPlaceholder = 'Select a skill...',
+  required = true,
+}) {
   const [mode, setMode] = useState(value && !options.includes(value) ? 'manual' : 'select')
 
   if (mode === 'manual') {
@@ -16,11 +24,11 @@ export default function SkillNameField({ options, value, onChange, disabled }) {
       <div className="skill-name-field">
         <input
           type="text"
-          placeholder="Skill name"
+          placeholder={placeholder}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
-          required
+          required={required}
         />
         <button
           type="button"
@@ -42,7 +50,7 @@ export default function SkillNameField({ options, value, onChange, disabled }) {
       <select
         value={value}
         disabled={disabled}
-        required
+        required={required}
         onChange={(e) => {
           if (e.target.value === CUSTOM_VALUE) {
             setMode('manual')
@@ -53,7 +61,7 @@ export default function SkillNameField({ options, value, onChange, disabled }) {
         }}
       >
         <option value="" disabled>
-          Select a skill...
+          {selectPlaceholder}
         </option>
         {options.map((option) => (
           <option key={option} value={option}>

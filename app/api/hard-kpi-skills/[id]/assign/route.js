@@ -64,6 +64,17 @@ export const PATCH = withAuth(
         })
       }
     }
+    const keptIds = new Set(ids)
+    for (const employeeId of existingIds) {
+      if (!keptIds.has(employeeId)) {
+        await logActivity({
+          userId: employeeId,
+          action: 'unassigned',
+          description: 'Removed from this Hard KPI Skill',
+          kpiId: id,
+        })
+      }
+    }
 
     const assignees = await pool.query(
       `SELECT u.id, u.name, u.email FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id

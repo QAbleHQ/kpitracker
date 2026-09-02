@@ -4,6 +4,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Toast from '../toast.jsx'
+import EmployeeSkillsButton from '../employee-skills-modal.jsx'
 
 const ROLE_LABEL = {
   employee: 'Employee',
@@ -45,6 +46,9 @@ function EmployeeRow({ employee, leaders, managers, onDeleted }) {
       <td>{supervisorName(employee.leader_id, leaders)}</td>
       <td>{supervisorName(employee.manager_id, managers)}</td>
       <td className="actions-cell">
+        {employee.role === 'employee' && (
+          <EmployeeSkillsButton employeeId={employee.id} employeeName={employee.name || employee.email} />
+        )}
         <Link href={`/dashboard/employees/${employee.id}/edit`}>
           <button type="button" className="secondary">
             Edit

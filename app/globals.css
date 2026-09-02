@@ -24,6 +24,13 @@
   --danger: #dc2626;
   --danger-soft: #fef2f2;
 
+  --review: #7c3aed;
+  --review-soft: #f5f3ff;
+  --review-ink: #5b21b6;
+
+  --gold: #d4a017;
+  --gold-glow: rgba(212, 160, 23, 0.5);
+
   --sidebar-bg: #0c1120;
   --sidebar-bg-raised: #171d30;
   --sidebar-ink: #e5e7f0;
@@ -223,6 +230,13 @@ textarea:focus-visible {
   position: sticky;
   top: 0;
   height: 100vh;
+  /* Without an explicit z-index, this being position:sticky with z-index:auto doesn't form its
+     own stacking context, so its z-index:50 notification dropdown was competing directly against
+     any transformed/animated element in the main content (e.g. the Overview page's fade-in-up
+     cards) and losing -- the ring would paint through the "opaque" panel. Giving the sidebar
+     itself a stacking context guarantees everything inside it (this dropdown, and any future
+     ones) paints above all main-content, regardless of what animations exist there. */
+  z-index: 20;
 }
 
 .admin-brand-row {
@@ -277,13 +291,15 @@ textarea:focus-visible {
 }
 
 .admin-user-name {
-  font-size: 14px;
-  color: white;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--gold);
 }
 
 .admin-user-role {
-  font-size: 12px;
-  color: var(--sidebar-ink-soft);
+  font-size: 14px;
+  color: var(--gold);
+  opacity: 0.85;
 }
 
 .admin-main {
@@ -329,6 +345,44 @@ textarea:focus-visible {
   padding: 20px;
   margin-bottom: 16px;
   box-shadow: var(--shadow-sm);
+}
+
+/* Reviewer assessment (leader-of-employee / manager-of-leader) -- visually distinct from the
+   assignee's own self-reported progress, so the two tracks never read as the same thing. */
+.assessment-card {
+  border-color: var(--review-soft);
+  border-left: 4px solid var(--review);
+  background: linear-gradient(180deg, var(--review-soft) 0%, var(--panel) 90px);
+}
+
+.assessment-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.assessment-heading .kpi-comments-heading {
+  margin: 0;
+  color: var(--review-ink);
+}
+
+.assessment-icon {
+  font-size: 12px;
+  color: var(--review);
+}
+
+.assessment-card .radial-progress-arc {
+  stroke: var(--review);
+  filter: drop-shadow(0 0 3px rgba(124, 58, 237, 0.45));
+}
+
+.assessment-card .progress-bar-fill {
+  background: linear-gradient(90deg, var(--review), #a78bfa);
+}
+
+.comments-readonly-hint {
+  font-style: italic;
 }
 
 .card h3 {
@@ -418,6 +472,109 @@ textarea:focus-visible {
   color: var(--ink-faint);
 }
 
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in-up {
+  animation: fade-in-up 0.5s var(--ease) both;
+}
+
+.overview-hero {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 28px 32px;
+  background: linear-gradient(135deg, var(--panel), var(--panel-soft, var(--panel)));
+}
+
+.overview-hero .radial-progress {
+  flex-shrink: 0;
+}
+
+.overview-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.overview-hero-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overview-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.overview-module-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 20px;
+  text-align: center;
+  transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.overview-module-card:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in-up {
+    animation: none;
+  }
+}
+
+.skilled-employees-card {
+  margin-top: 20px;
+}
+
+.skilled-group {
+  margin-bottom: 20px;
+}
+
+.skilled-group:last-child {
+  margin-bottom: 0;
+}
+
+.skilled-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skilled-employee-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.skilled-employee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
 .kpi-row {
   border-top: 1px solid var(--line-soft);
   padding: 12px 0;
@@ -461,17 +618,71 @@ textarea:focus-visible {
 }
 
 .progress-bar {
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   background: var(--line-soft);
   overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.07);
 }
 
 .progress-bar-fill {
+  --progress-glow: rgba(79, 70, 229, 0.45);
+  position: relative;
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), #7c73f0);
+  min-width: 2px;
+  background: linear-gradient(90deg, var(--accent) 0%, #7c73f0 55%, #9d8df1 100%);
   border-radius: 999px;
   transition: width 0.9s var(--ease);
+  box-shadow: 0 0 8px -1px var(--progress-glow);
+  overflow: hidden;
+}
+
+/* Glossy top highlight for a bit of depth. */
+.progress-bar-fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 60%);
+}
+
+/* Sweeping shimmer -- opted out in dense lists (tables, leaderboard, dashboard rows) below so
+   it reads as a nice touch on a single prominent bar rather than noise across many rows. */
+.progress-bar-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: progress-shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes progress-shimmer {
+  0% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
+.table-progress-bar .progress-bar-fill::after,
+.leaderboard-progress .progress-bar-fill::after,
+.kpi-row .progress-bar-fill::after {
+  content: none;
+}
+
+.assessment-card .progress-bar-fill {
+  --progress-glow: rgba(124, 58, 237, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar-fill::after {
+    animation: none;
+    content: none;
+  }
 }
 
 .kpi-controls {
@@ -494,6 +705,49 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   font-family: inherit;
+}
+
+.kpi-progress-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.kpi-control-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-control-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-faint);
+}
+
+.kpi-control-field select {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.kpi-progress-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.kpi-progress-input input[type='number'] {
+  width: 70px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
 }
 
 .assign-form {
@@ -618,6 +872,10 @@ textarea:focus-visible {
   background: var(--danger);
 }
 
+.toast-warning {
+  background: var(--warning);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -720,9 +978,45 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+/* A plain flat track with just a colored knob -- not a second filled "progress" look, since
+   the AnimatedBar right above already shows progress. This is a scrubber, not a display. */
 .milestone-controls-row input[type='range'] {
   flex: 1;
-  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: var(--line-soft);
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.milestone-controls-row input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--panel);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.3);
+  cursor: pointer;
+}
+
+.milestone-controls-row input[type='range']::-moz-range-track {
+  height: 4px;
+  background: var(--line-soft);
+  border-radius: 999px;
+}
+
+.milestone-controls-row input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--panel);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.3);
+  cursor: pointer;
 }
 
 .milestone-controls-row input[type='number'] {
@@ -771,24 +1065,166 @@ textarea:focus-visible {
 .assign-checklist {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 10px 0 14px;
-  max-height: 220px;
+  max-height: 260px;
   overflow-y: auto;
 }
 
 .assign-checkbox-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 14px;
   cursor: pointer;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.assign-checkbox-row:hover {
+  background: var(--line-soft);
+}
+
+.assign-checkbox-row-checked {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-line);
+}
+
+.assign-checkbox-row-checked:hover {
+  background: var(--accent-soft);
+}
+
+.assign-checkbox-row-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.assign-checkbox-row-disabled:hover {
+  background: none;
 }
 
 .assign-checkbox-row input[type='checkbox'] {
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.assign-row-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.assign-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assign-row-tag {
+  font-size: 11px;
+  padding: 1px 9px;
+  flex-shrink: 0;
+}
+
+.assign-row-hint {
+  font-size: 12px;
+  color: var(--ink-faint);
+  background: var(--line-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.assign-checklist-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.assign-checklist-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.assign-search {
+  flex: 1;
+  max-width: 240px;
+}
+
+.assign-quick-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.assign-quick-action {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.assign-quick-action:hover {
+  text-decoration: underline;
+}
+
+.assign-quick-action:disabled {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.assign-empty {
+  padding: 14px 4px;
+  text-align: center;
+}
+
+.assign-panel {
+  padding: 16px;
+  text-align: left;
+  background: var(--line-soft);
+  border-radius: var(--radius);
+  border-left: 3px solid var(--accent);
+}
+
+.assign-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.assign-panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.assign-count-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  padding: 2px 10px;
+  border-radius: 999px;
+  margin-left: 8px;
+}
+
+.assign-limit-note {
+  display: flex;
+  align-items: center;
 }
 
 .assignee-count-badge {
@@ -995,6 +1431,29 @@ textarea:focus-visible {
   background: var(--accent-hover);
 }
 
+.comment-item-system {
+  display: flex;
+  justify-content: center;
+}
+
+.comment-system-text {
+  font-size: 12px;
+  color: var(--ink-faint);
+  background: var(--line-soft);
+  border-radius: 999px;
+  padding: 4px 12px;
+  text-align: center;
+}
+
+.comment-system-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.comment-system-time {
+  color: var(--ink-faint);
+}
+
 .comment-bubble {
   background: var(--line-soft);
   border-radius: var(--radius);
@@ -1073,6 +1532,7 @@ textarea:focus-visible {
 .radial-progress-arc {
   stroke: var(--accent);
   transition: stroke-dashoffset 0.9s var(--ease);
+  filter: drop-shadow(0 0 3px rgba(79, 70, 229, 0.45));
 }
 
 .radial-progress-label {
@@ -1450,6 +1910,142 @@ textarea:focus-visible {
   border-radius: 999px;
 }
 
+.skill-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft-line);
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+}
+
+.skill-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.skill-chip-remove:hover {
+  background: var(--accent-soft-line);
+}
+
+.skill-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.skill-add-row select,
+.skill-add-row input[type='text'] {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.skills-readonly-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Star rating -- neutral ink color for 1-3, gold with a soft glow for 4-5 so expert-level
+   skills stand out at a glance without needing to read the number. */
+.star-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.star-rating .star {
+  color: var(--line);
+  line-height: 1;
+}
+
+.star-rating-sm .star {
+  font-size: 11px;
+}
+
+.star-rating-md .star {
+  font-size: 14px;
+}
+
+.star-rating-lg .star {
+  font-size: 20px;
+}
+
+.star-rating .star.star-filled {
+  color: var(--ink-soft);
+}
+
+.star-rating-gold .star.star-filled {
+  color: var(--gold);
+  filter: drop-shadow(0 0 2px var(--gold-glow));
+}
+
+.star-rating-interactive .star {
+  cursor: pointer;
+}
+
+.star-rating-interactive .star:hover {
+  transform: scale(1.15);
+}
+
+.skillset-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.skillset-clear-filters {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.skill-chip-highlight {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
 /* Activity */
 
 .activity-button {
@@ -1493,7 +2089,8 @@ textarea:focus-visible {
 }
 
 .activity-dot-progress_update,
-.activity-dot-milestone_update {
+.activity-dot-milestone_update,
+.activity-dot-review_update {
   background: var(--accent);
 }
 
@@ -1501,8 +2098,20 @@ textarea:focus-visible {
   background: #db2777;
 }
 
-.activity-dot-assigned {
+.activity-dot-assigned,
+.activity-dot-milestone_added,
+.activity-dot-skill_added {
   background: var(--success);
+}
+
+.activity-dot-unassigned,
+.activity-dot-milestone_removed,
+.activity-dot-skill_removed {
+  background: var(--danger);
+}
+
+.activity-dot-skill_rated {
+  background: var(--gold);
 }
 
 .activity-item-body {
