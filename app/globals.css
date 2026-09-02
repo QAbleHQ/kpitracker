@@ -230,6 +230,7 @@ textarea:focus-visible {
   position: sticky;
   top: 0;
   height: 100vh;
+  transition: width 0.2s var(--ease);
   /* Without an explicit z-index, this being position:sticky with z-index:auto doesn't form its
      own stacking context, so its z-index:50 notification dropdown was competing directly against
      any transformed/animated element in the main content (e.g. the Overview page's fade-in-up
@@ -237,6 +238,38 @@ textarea:focus-visible {
      itself a stacking context guarantees everything inside it (this dropdown, and any future
      ones) paints above all main-content, regardless of what animations exist there. */
   z-index: 20;
+}
+
+.admin-sidebar-collapsed {
+  width: 76px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.sidebar-collapse-toggle {
+  position: absolute;
+  top: 28px;
+  right: -13px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sidebar-bg-raised);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  z-index: 25;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.sidebar-collapse-toggle:hover {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .admin-brand-row {
@@ -253,6 +286,27 @@ textarea:focus-visible {
   letter-spacing: -0.01em;
 }
 
+.admin-brand-mark {
+  display: none;
+}
+
+.admin-sidebar-collapsed .admin-brand-row {
+  justify-content: center;
+  padding: 0 0 24px;
+}
+
+.admin-sidebar-collapsed .admin-brand-full {
+  display: none;
+}
+
+.admin-sidebar-collapsed .admin-brand-mark {
+  display: inline;
+}
+
+.admin-sidebar-collapsed .notification-bell {
+  display: none;
+}
+
 .admin-nav {
   display: flex;
   flex-direction: column;
@@ -260,7 +314,9 @@ textarea:focus-visible {
 }
 
 .admin-nav-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   font-size: 14px;
@@ -282,12 +338,77 @@ textarea:focus-visible {
   border-left-color: var(--accent);
 }
 
+.admin-nav-chip {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sidebar-bg-raised);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.admin-sidebar-collapsed .admin-nav-chip {
+  display: flex;
+}
+
+.admin-sidebar-collapsed .admin-nav-label {
+  display: none;
+}
+
+.admin-sidebar-collapsed .admin-nav-item {
+  justify-content: center;
+  padding: 10px 0;
+}
+
 .admin-sidebar-footer {
   display: flex;
   flex-direction: column;
   gap: 12px;
   border-top: 1px solid var(--sidebar-bg-raised);
   padding-top: 16px;
+}
+
+.admin-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-sidebar-collapsed .admin-user {
+  justify-content: center;
+}
+
+.admin-user-avatar {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #201a04;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.admin-sidebar-collapsed .admin-user-avatar {
+  display: flex;
+}
+
+.admin-sidebar-collapsed .admin-user-text,
+.admin-sidebar-collapsed .admin-sidebar-footer-actions {
+  display: none;
+}
+
+.admin-sidebar-footer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .admin-user-name {
@@ -306,6 +427,137 @@ textarea:focus-visible {
   flex: 1;
   padding: 32px 40px;
   min-width: 0;
+  max-width: 100%;
+}
+
+.mobile-topbar {
+  display: none;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+/* Below this width the fixed 240px sidebar would eat most of the viewport, so it becomes an
+   off-canvas drawer: hidden off-screen by default, slid in over the content when opened via the
+   hamburger button in a fixed mobile top bar (which replaces the sidebar's own brand/bell row). */
+@media (max-width: 860px) {
+  .admin-layout {
+    display: block;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
+    padding: 0 16px;
+    background: var(--sidebar-bg);
+    z-index: 120;
+  }
+
+  .mobile-menu-toggle {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 20px;
+    line-height: 1;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .mobile-menu-toggle:hover {
+    background: var(--sidebar-bg-raised);
+  }
+
+  .admin-sidebar,
+  .admin-sidebar.admin-sidebar-collapsed {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 260px;
+    max-width: 82vw;
+    padding: 24px 16px;
+    transform: translateX(-100%);
+    transition: transform 0.2s var(--ease);
+    z-index: 130;
+  }
+
+  .admin-sidebar-open {
+    transform: translateX(0);
+  }
+
+  /* Collapsing is a desktop-only space-saving feature -- the mobile sidebar is already an
+     off-canvas drawer that's either fully open or fully hidden, so ignore the collapsed state
+     entirely here (full labels, no toggle button) rather than stacking two collapse mechanisms. */
+  .sidebar-collapse-toggle {
+    display: none;
+  }
+
+  .admin-sidebar-collapsed .admin-brand-full,
+  .admin-sidebar-collapsed .admin-nav-label {
+    display: inline;
+  }
+
+  .admin-sidebar-collapsed .admin-user-text {
+    display: block;
+  }
+
+  .admin-sidebar-collapsed .admin-sidebar-footer-actions {
+    display: flex;
+  }
+
+  .admin-sidebar-collapsed .admin-brand-mark,
+  .admin-sidebar-collapsed .admin-nav-chip,
+  .admin-sidebar-collapsed .admin-user-avatar {
+    display: none;
+  }
+
+  .admin-sidebar-collapsed .admin-nav-item {
+    justify-content: flex-start;
+    padding: 10px 12px;
+  }
+
+  .admin-sidebar-collapsed .admin-user {
+    justify-content: flex-start;
+  }
+
+  /* The mobile top bar already shows the brand and notification bell, so the sidebar's own
+     copy of that row (needed for desktop) would just be a redundant duplicate up top here. */
+  .admin-sidebar .admin-brand-row {
+    display: none;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    z-index: 125;
+  }
+
+  .admin-main {
+    padding: 72px 16px 32px;
+  }
+
+  .content-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* The mobile top bar's bell sits near the right edge, so left:0 (fine on desktop, where the
+     bell sits at the sidebar's right edge with plenty of content to its right) would push most
+     of the panel off-screen here -- hang it from the right edge instead. */
+  .mobile-topbar .notification-panel {
+    left: auto;
+    right: 0;
+  }
 }
 
 .content-header {
@@ -756,8 +1008,17 @@ textarea:focus-visible {
   grid-template-columns: 1fr 1fr;
 }
 
+/* Grid items default to a min-width based on their content, not their track's share of space --
+   a <select> with a long option (e.g. the "what this KPI measures" dropdown) would otherwise
+   force its whole column to balloon out past the other column instead of splitting evenly. */
+.assign-form > * {
+  min-width: 0;
+}
+
 .assign-form input,
 .assign-form select {
+  width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -771,6 +1032,7 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .assign-form .skill-name-toggle {
