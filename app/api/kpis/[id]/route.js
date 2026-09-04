@@ -13,10 +13,6 @@ async function loadKpi(kpiId, actor) {
   return result.rows[0]
 }
 
-function isValidDate(value) {
-  return typeof value === 'string' && value !== '' && !Number.isNaN(new Date(value).getTime())
-}
-
 export const PATCH = withAuth(
   async (req, { params }, actor) => {
     const kpiId = Number(params.id)
@@ -25,18 +21,17 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { name, description, startDate, endDate } = await req.json()
+    const { name, description } = await req.json()
     if (!name) {
       return NextResponse.json({ error: 'name is required' }, { status: 400 })
     }
-    if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      return NextResponse.json({ error: 'Start date and end date are required' }, { status: 400 })
-    }
 
+    // start_date/end_date are left untouched here -- they now live on each assignment, not the
+    // KPI record (older KPIs may still carry a value from before this change).
     const result = await pool.query(
-      `UPDATE kpis SET name = $1, description = $2, start_date = $3, end_date = $4, updated_at = now()
-       WHERE id = $5 RETURNING *`,
-      [name, description ?? null, startDate ?? null, endDate ?? null, kpiId],
+      `UPDATE kpis SET name = $1, description = $2, updated_at = now()
+       WHERE id = $3 RETURNING *`,
+      [name, description ?? null, kpiId],
     )
     return NextResponse.json({ kpi: result.rows[0] })
   },

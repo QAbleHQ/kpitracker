@@ -21,7 +21,7 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { employeeIds } = await req.json()
+    const { employeeIds, startDate, endDate } = await req.json()
     const ids = Array.isArray(employeeIds) ? [...new Set(employeeIds.map(Number))] : []
 
     if (ids.length > 0) {
@@ -53,7 +53,10 @@ export const PATCH = withAuth(
 
     await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
     for (const employeeId of ids) {
-      await pool.query('INSERT INTO kpi_assignments (kpi_id, user_id) VALUES ($1, $2)', [kpiId, employeeId])
+      await pool.query(
+        'INSERT INTO kpi_assignments (kpi_id, user_id, start_date, end_date) VALUES ($1, $2, $3, $4)',
+        [kpiId, employeeId, startDate || null, endDate || null],
+      )
       await copyMilestoneTemplatesToAssignment(kpiId, employeeId)
       if (!existingIds.has(employeeId)) {
         await logActivity({ userId: employeeId, action: 'assigned', description: 'Assigned to this KPI', kpiId })
@@ -67,7 +70,9 @@ export const PATCH = withAuth(
     }
 
     const assignees = await pool.query(
-      `SELECT u.id, u.name, u.email FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id
+      `SELECT u.id, u.name, u.email,
+              to_char(ka.start_date, 'YYYY-MM-DD') AS start_date, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date
+       FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id
        WHERE ka.kpi_id = $1 ORDER BY u.name`,
       [kpiId],
     )

@@ -75,7 +75,7 @@ async function loadSkilledEmployees(scopeSql, params) {
 async function loadEmployeeKpis(employeeId) {
   const result = await pool.query(
     `SELECT k.id, k.name, k.description, k.kpi_type,
-            to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
+            to_char(ka.start_date, 'YYYY-MM-DD') AS start_date, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date,
             ka.status, ka.progress_percent, ka.notes,
             s.name AS skill_name, s.type AS skill_type
      FROM kpis k

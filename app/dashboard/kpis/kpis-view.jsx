@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Toast from '../toast.jsx'
 import AssigneeCountBadge from '../assignee-count-badge.jsx'
 import EmployeeAssignChecklist from '../employee-assign-checklist.jsx'
+import AssignDateRange from '../assign-date-range.jsx'
 import { AnimatedBar } from '../animated-progress.jsx'
 import { formatDate } from '../../../lib/date.js'
 
@@ -14,6 +15,8 @@ const MAX_BULK_EMPLOYEES = 10
 
 function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
   const [selectedIds, setSelectedIds] = useState(new Set())
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -42,7 +45,12 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
       const res = await fetch('/api/kpis/bulk-assign', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kpiIds, employeeIds: Array.from(selectedIds) }),
+        body: JSON.stringify({
+          kpiIds,
+          employeeIds: Array.from(selectedIds),
+          startDate: startDate || null,
+          endDate: endDate || null,
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to assign')
@@ -101,15 +109,24 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
         {employees.length === 0 ? (
           <p className="kpi-meta">No employees to assign yet.</p>
         ) : (
-          <EmployeeAssignChecklist
-            employees={employees}
-            selectedIds={selectedIds}
-            onToggle={toggle}
-            getHint={hintFor}
-            getDisabled={isDisabled}
-            onSelectAll={selectAll}
-            onClearAll={() => setSelectedIds(new Set())}
-          />
+          <>
+            <EmployeeAssignChecklist
+              employees={employees}
+              selectedIds={selectedIds}
+              onToggle={toggle}
+              getHint={hintFor}
+              getDisabled={isDisabled}
+              onSelectAll={selectAll}
+              onClearAll={() => setSelectedIds(new Set())}
+            />
+            <AssignDateRange
+              startDate={startDate}
+              endDate={endDate}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+              disabled={saving}
+            />
+          </>
         )}
         {error && <p className="error">{error}</p>}
         <div className="modal-footer">
@@ -125,9 +142,19 @@ function BulkAssignModal({ kpis, employees, onClose, onSaved }) {
   )
 }
 
+// A start/end date already on an assignee is used to prefill the range for this action, so
+// re-saving without touching the dates doesn't silently clear them (the whole assignment list
+// is replaced on save, since this panel is a full checklist of who applies, not an add/remove).
+function existingDate(assignees, field) {
+  const withDate = assignees.find((a) => a[field])
+  return withDate ? withDate[field] : ''
+}
+
 function AssignControls({ kpi, employees, onDone }) {
   const router = useRouter()
   const [selectedIds, setSelectedIds] = useState(new Set(kpi.assignees.map((a) => a.id)))
+  const [startDate, setStartDate] = useState(existingDate(kpi.assignees, 'start_date'))
+  const [endDate, setEndDate] = useState(existingDate(kpi.assignees, 'end_date'))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -150,7 +177,11 @@ function AssignControls({ kpi, employees, onDone }) {
       const res = await fetch(`/api/kpis/${kpi.id}/assign`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ employeeIds: Array.from(selectedIds) }),
+        body: JSON.stringify({
+          employeeIds: Array.from(selectedIds),
+          startDate: startDate || null,
+          endDate: endDate || null,
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Failed to assign')
@@ -186,6 +217,13 @@ function AssignControls({ kpi, employees, onDone }) {
         onToggle={toggle}
         onSelectAll={(ids) => setSelectedIds((prev) => new Set([...prev, ...ids]))}
         onClearAll={() => setSelectedIds(new Set())}
+      />
+      <AssignDateRange
+        startDate={startDate}
+        endDate={endDate}
+        onStartDateChange={setStartDate}
+        onEndDateChange={setEndDate}
+        disabled={saving}
       />
       <div className="kpi-controls">
         <button onClick={handleSave} disabled={saving}>

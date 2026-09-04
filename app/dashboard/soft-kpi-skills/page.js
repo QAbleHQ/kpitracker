@@ -54,7 +54,9 @@ export default async function SoftKpiSkillsPage() {
     milestones = milestonesResult.rows
 
     const assignmentsResult = await pool.query(
-      `SELECT ka.kpi_id, ka.status, ka.progress_percent, u.id, u.name, u.email FROM kpi_assignments ka
+      `SELECT ka.kpi_id, ka.status, ka.progress_percent, u.id, u.name, u.email,
+              to_char(ka.start_date, 'YYYY-MM-DD') AS start_date, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date
+       FROM kpi_assignments ka
        JOIN users u ON u.id = ka.user_id
        WHERE ka.kpi_id = ANY($1) ORDER BY u.name`,
       [itemIds],
@@ -69,7 +71,13 @@ export default async function SoftKpiSkillsPage() {
     return {
       ...item,
       milestones: milestones.filter((m) => m.kpi_id === item.id),
-      assignees: itemAssignments.map((a) => ({ id: a.id, name: a.name, email: a.email })),
+      assignees: itemAssignments.map((a) => ({
+        id: a.id,
+        name: a.name,
+        email: a.email,
+        start_date: a.start_date,
+        end_date: a.end_date,
+      })),
       avgProgress,
     }
   })

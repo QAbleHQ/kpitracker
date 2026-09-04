@@ -12,8 +12,6 @@ export default function EditKpiForm({ kpi, milestones }) {
   const router = useRouter()
   const [name, setName] = useState(kpi.name)
   const [description, setDescription] = useState(kpi.description ?? '')
-  const [startDate, setStartDate] = useState(kpi.start_date ?? '')
-  const [endDate, setEndDate] = useState(kpi.end_date ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -28,8 +26,6 @@ export default function EditKpiForm({ kpi, milestones }) {
         body: JSON.stringify({
           name,
           description: description || null,
-          startDate: startDate || null,
-          endDate: endDate || null,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -67,8 +63,6 @@ export default function EditKpiForm({ kpi, milestones }) {
             placeholder="KPI - What it measures"
             selectPlaceholder="Select what this KPI measures..."
           />
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           <div className="kpi-controls" style={{ gridColumn: 'span 2' }}>
             <button type="submit" disabled={saving}>
               {saving ? 'Saving...' : 'Save'}

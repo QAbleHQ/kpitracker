@@ -49,6 +49,7 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
           <thead>
             <tr>
               <th>Employee</th>
+              <th>Timeline</th>
               <th>Status</th>
               <th>Progress</th>
               <th>Actions</th>
@@ -58,6 +59,15 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
             {assignees.map((a) => (
               <tr key={a.id}>
                 <td className="name-cell">{a.name || a.email}</td>
+                <td>
+                  {a.start_date || a.end_date ? (
+                    <span className="kpi-meta">
+                      {formatDate(a.start_date) || '–'} → {formatDate(a.end_date) || '–'}
+                    </span>
+                  ) : (
+                    <span className="kpi-meta">—</span>
+                  )}
+                </td>
                 <td>
                   <span className={`badge ${a.status}`}>{STATUS_LABEL[a.status]}</span>
                 </td>
@@ -78,7 +88,7 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
             ))}
             {assignees.length === 0 && (
               <tr>
-                <td colSpan={4}>Unassigned.</td>
+                <td colSpan={5}>Unassigned.</td>
               </tr>
             )}
           </tbody>

@@ -172,3 +172,10 @@ CREATE INDEX IF NOT EXISTS idx_employee_skills_user_id ON employee_skills(user_i
 -- manage that employee's skills. 4-5 stars render gold in the UI to flag expert-level skills.
 ALTER TABLE employee_skills ADD COLUMN IF NOT EXISTS rating SMALLINT NOT NULL DEFAULT 3
   CHECK (rating BETWEEN 1 AND 5);
+
+-- Start/end date moved from the KPI itself to each assignment -- the same KPI can be handed to
+-- different employees on different timelines, so the date range is set when assigning, not when
+-- defining the KPI/Soft/Hard KPI Skill. kpis.start_date/end_date are left in place for older rows
+-- that still carry a KPI-level range, but new KPIs are created without one.
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS start_date DATE;
+ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS end_date DATE;

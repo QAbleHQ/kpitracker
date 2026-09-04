@@ -9,7 +9,7 @@ const MAX_EMPLOYEES = 10
 
 export const PATCH = withAuth(
   async (req, ctx, actor) => {
-    const { kpiIds, employeeIds } = await req.json()
+    const { kpiIds, employeeIds, startDate, endDate } = await req.json()
     const kIds = Array.isArray(kpiIds) ? [...new Set(kpiIds.map(Number))] : []
     const eIds = Array.isArray(employeeIds) ? [...new Set(employeeIds.map(Number))] : []
 
@@ -62,8 +62,9 @@ export const PATCH = withAuth(
     for (const kpiId of kIds) {
       for (const employeeId of eIds) {
         const insertResult = await pool.query(
-          'INSERT INTO kpi_assignments (kpi_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING kpi_id',
-          [kpiId, employeeId],
+          `INSERT INTO kpi_assignments (kpi_id, user_id, start_date, end_date) VALUES ($1, $2, $3, $4)
+           ON CONFLICT DO NOTHING RETURNING kpi_id`,
+          [kpiId, employeeId, startDate || null, endDate || null],
         )
         await copyMilestoneTemplatesToAssignment(kpiId, employeeId)
         if (insertResult.rows.length > 0) {

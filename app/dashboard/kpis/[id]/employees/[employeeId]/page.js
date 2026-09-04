@@ -16,12 +16,7 @@ export default async function AssigneeDetailPage({ params }) {
   const kpiId = Number(params.id)
   const employeeId = Number(params.employeeId)
 
-  const kpiResult = await pool.query(
-    `SELECT id, name, description, created_by,
-            to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date
-     FROM kpis WHERE id = $1`,
-    [kpiId],
-  )
+  const kpiResult = await pool.query('SELECT id, name, description, created_by FROM kpis WHERE id = $1', [kpiId])
   const kpi = kpiResult.rows[0]
   if (!kpi) notFound()
 
@@ -49,6 +44,7 @@ export default async function AssigneeDetailPage({ params }) {
   const assignmentResult = await pool.query(
     `SELECT ka.status, ka.progress_percent, ka.notes,
             ka.reviewer_status, ka.reviewer_progress_percent, ka.reviewer_notes,
+            to_char(ka.start_date, 'YYYY-MM-DD') AS start_date, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date,
             u.id, u.name, u.email, u.role
      FROM kpi_assignments ka JOIN users u ON u.id = ka.user_id
      WHERE ka.kpi_id = $1 AND ka.user_id = $2`,
@@ -56,6 +52,11 @@ export default async function AssigneeDetailPage({ params }) {
   )
   const assignment = assignmentResult.rows[0]
   if (!assignment) notFound()
+
+  // Start/end date lives on the assignment, not the KPI record -- fold it into `kpi` so the
+  // detail view's existing "{kpi.start_date} → {kpi.end_date}" display just works.
+  kpi.start_date = assignment.start_date
+  kpi.end_date = assignment.end_date
 
   const milestonesResult = await pool.query(
     'SELECT id, title, progress_percent FROM milestones WHERE kpi_id = $1 AND user_id = $2 ORDER BY id',

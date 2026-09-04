@@ -12,8 +12,6 @@ export default function NewKpiForm() {
   const router = useRouter()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [createdKpi, setCreatedKpi] = useState(null)
@@ -29,8 +27,6 @@ export default function NewKpiForm() {
         body: JSON.stringify({
           name,
           description: description || null,
-          startDate: startDate || null,
-          endDate: endDate || null,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -89,8 +85,6 @@ export default function NewKpiForm() {
             placeholder="KPI - What it measures"
             selectPlaceholder="Select what this KPI measures..."
           />
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           <div className="kpi-controls" style={{ gridColumn: 'span 2' }}>
             <button type="submit" disabled={saving}>
               {saving ? 'Creating...' : 'Create KPI'}

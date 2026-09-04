@@ -40,24 +40,19 @@ export const GET = withAuth(async (req, ctx, actor) => {
   return NextResponse.json({ kpis: result.rows })
 })
 
-function isValidDate(value) {
-  return typeof value === 'string' && value !== '' && !Number.isNaN(new Date(value).getTime())
-}
-
 export const POST = withAuth(
   async (req, ctx, actor) => {
-    const { name, description, startDate, endDate } = await req.json()
+    const { name, description } = await req.json()
     if (!name) {
       return NextResponse.json({ error: 'name is required' }, { status: 400 })
     }
-    if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      return NextResponse.json({ error: 'Start date and end date are required' }, { status: 400 })
-    }
 
+    // Start/end date now lives on each assignment (set when assigning to an employee), not on
+    // the KPI itself -- the same KPI can be handed out on different timelines to different people.
     const result = await pool.query(
-      `INSERT INTO kpis (name, description, start_date, end_date, created_by)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [name, description ?? null, startDate ?? null, endDate ?? null, actor.sub],
+      `INSERT INTO kpis (name, description, created_by)
+       VALUES ($1, $2, $3) RETURNING *`,
+      [name, description ?? null, actor.sub],
     )
 
     return NextResponse.json({ kpi: result.rows[0] }, { status: 201 })

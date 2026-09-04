@@ -981,10 +981,18 @@ textarea:focus-visible {
   color: var(--ink-faint);
 }
 
-.kpi-control-field select {
+.kpi-control-field select,
+.kpi-control-field input {
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
+}
+
+.assign-date-range {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+  flex-wrap: wrap;
 }
 
 .kpi-progress-input {

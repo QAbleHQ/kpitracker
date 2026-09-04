@@ -11,8 +11,6 @@ export default function EditSoftKpiSkillForm({ item, milestones }) {
   const router = useRouter()
   const [name, setName] = useState(item.name)
   const [description, setDescription] = useState(item.description ?? '')
-  const [startDate, setStartDate] = useState(item.start_date ?? '')
-  const [endDate, setEndDate] = useState(item.end_date ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -27,8 +25,6 @@ export default function EditSoftKpiSkillForm({ item, milestones }) {
         body: JSON.stringify({
           name,
           description: description || null,
-          startDate: startDate || null,
-          endDate: endDate || null,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -56,8 +52,6 @@ export default function EditSoftKpiSkillForm({ item, milestones }) {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           <div className="kpi-controls" style={{ gridColumn: 'span 2' }}>
             <button type="submit" disabled={saving}>
               {saving ? 'Saving...' : 'Save'}

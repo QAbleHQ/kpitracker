@@ -13,10 +13,6 @@ async function loadSoftKpiSkill(id, actor) {
   return result.rows[0]
 }
 
-function isValidDate(value) {
-  return typeof value === 'string' && value !== '' && !Number.isNaN(new Date(value).getTime())
-}
-
 export const PATCH = withAuth(
   async (req, { params }, actor) => {
     const id = Number(params.id)
@@ -25,18 +21,16 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { name, description, startDate, endDate } = await req.json()
+    const { name, description } = await req.json()
     if (!name) {
       return NextResponse.json({ error: 'name is required' }, { status: 400 })
     }
-    if (!isValidDate(startDate) || !isValidDate(endDate)) {
-      return NextResponse.json({ error: 'Start date and end date are required' }, { status: 400 })
-    }
 
+    // start_date/end_date left untouched -- they now live on each assignment, not here.
     const result = await pool.query(
-      `UPDATE kpis SET name = $1, description = $2, start_date = $3, end_date = $4, updated_at = now()
-       WHERE id = $5 RETURNING *`,
-      [name, description ?? null, startDate ?? null, endDate ?? null, id],
+      `UPDATE kpis SET name = $1, description = $2, updated_at = now()
+       WHERE id = $3 RETURNING *`,
+      [name, description ?? null, id],
     )
     return NextResponse.json({ softKpiSkill: result.rows[0] })
   },
