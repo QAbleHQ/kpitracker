@@ -48,15 +48,17 @@ export function CountUp({ value, duration, suffix = '' }) {
 
 export function AnimatedBar({ value, className = '' }) {
   const display = useAnimatedValue(value)
+  const complete = Number(value) >= 100
   return (
     <div className={`progress-bar ${className}`}>
-      <div className="progress-bar-fill" style={{ width: `${display}%` }} />
+      <div className={`progress-bar-fill${complete ? ' is-complete' : ''}`} style={{ width: `${display}%` }} />
     </div>
   )
 }
 
 export function RadialProgress({ value, size = 64, strokeWidth = 6 }) {
   const display = useAnimatedValue(value)
+  const complete = Number(value) >= 100
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
   const offset = circumference - (display / 100) * circumference
@@ -80,6 +82,7 @@ export function RadialProgress({ value, size = 64, strokeWidth = 6 }) {
         strokeDasharray={circumference}
         strokeDashoffset={offset}
         strokeLinecap="round"
+        stroke={complete ? 'url(#radial-progress-gradient-complete)' : 'url(#radial-progress-gradient)'}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
         className="radial-progress-arc"
       />
