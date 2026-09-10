@@ -27,7 +27,7 @@ function deriveStatus(percent) {
   return percent >= 100 ? 'done' : percent > 0 ? 'in_progress' : 'not_started'
 }
 
-function MilestoneItem({ milestone }) {
+function MilestoneItem({ milestone, locked }) {
   const router = useRouter()
   const [progressPercent, setProgressPercent] = useState(milestone.progress_percent)
   const [saving, setSaving] = useState(false)
@@ -65,31 +65,35 @@ function MilestoneItem({ milestone }) {
         )}
       </div>
       <AnimatedBar value={progressPercent} />
-      <div className="milestone-controls-row">
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={progressPercent}
-          onChange={(e) => setProgressPercent(Number(e.target.value))}
-        />
-        <input
-          type="number"
-          min="0"
-          max="100"
-          value={progressPercent}
-          onChange={(e) => setProgressPercent(Number(e.target.value))}
-        />
-        <button onClick={handleSave} disabled={saving || !dirty}>
-          {saving ? 'Saving...' : 'Save'}
-        </button>
-      </div>
+      {locked ? (
+        <p className="kpi-meta">This KPI&rsquo;s timeline has ended — no further updates.</p>
+      ) : (
+        <div className="milestone-controls-row">
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={progressPercent}
+            onChange={(e) => setProgressPercent(Number(e.target.value))}
+          />
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={progressPercent}
+            onChange={(e) => setProgressPercent(Number(e.target.value))}
+          />
+          <button onClick={handleSave} disabled={saving || !dirty}>
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   )
 }
 
-function ManualProgressControls({ kpi, progressPercent, setProgressPercent }) {
+function ManualProgressControls({ kpi, progressPercent, setProgressPercent, locked }) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -115,6 +119,27 @@ function ManualProgressControls({ kpi, progressPercent, setProgressPercent }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  if (locked) {
+    return (
+      <div>
+        <AnimatedBar value={percent} />
+        <div className="kpi-progress-form">
+          <label className="kpi-control-field">
+            <span className="kpi-control-label">Progress</span>
+            <span className="stat-value">{percent}%</span>
+          </label>
+          <label className="kpi-control-field">
+            <span className="kpi-control-label">Status</span>
+            <span className={`badge ${liveStatus}`}>{STATUS_LABEL[liveStatus]}</span>
+          </label>
+        </div>
+        <p className="kpi-meta kpi-status-hint">
+          This KPI&rsquo;s timeline ended on {formatDate(kpi.end_date)} — you can no longer update your progress.
+        </p>
+      </div>
+    )
   }
 
   return (
@@ -152,6 +177,11 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
   const hasMilestones = milestones.length > 0
   const doneMilestones = milestones.filter((m) => m.progress_percent >= 100).length
   const hasReviewer = currentUser.role === 'employee' || currentUser.role === 'leader'
+
+  // Admins bypass the lock everywhere else in the app, so they do here too. Comparing date
+  // strings directly (both 'YYYY-MM-DD') avoids timezone edge cases from constructing Dates.
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const locked = currentUser.role !== 'admin' && Boolean(kpi.end_date) && kpi.end_date < todayStr
 
   // Owned here (not inside ManualProgressControls) so the title badge and the summary card
   // above the form reflect the same live, not-yet-saved value as you edit -- not the stale
@@ -206,17 +236,31 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
         {hasMilestones ? (
           <div className="milestone-list">
             {milestones.map((m) => (
-              <MilestoneItem key={m.id} milestone={m} />
+              <MilestoneItem key={m.id} milestone={m} locked={locked} />
             ))}
           </div>
         ) : (
-          <ManualProgressControls kpi={kpi} progressPercent={progressPercent} setProgressPercent={setProgressPercent} />
+          <ManualProgressControls
+            kpi={kpi}
+            progressPercent={progressPercent}
+            setProgressPercent={setProgressPercent}
+            locked={locked}
+          />
         )}
       </div>
 
       <div className="card">
         <h4 className="kpi-comments-heading">Self-progress Comments</h4>
-        <CommentsThread kpiId={kpi.id} subjectUserId={currentUser.id} currentUserId={currentUser.id} track="self" />
+        {locked && (
+          <p className="kpi-meta">This KPI&rsquo;s timeline has ended — you can no longer post here.</p>
+        )}
+        <CommentsThread
+          kpiId={kpi.id}
+          subjectUserId={currentUser.id}
+          currentUserId={currentUser.id}
+          track="self"
+          readOnly={locked}
+        />
       </div>
 
       {hasReviewer && (

@@ -4,6 +4,7 @@ import { withAuth } from '../../../../lib/withAuth.js'
 import { recomputeAssignmentProgress } from '../../../../lib/milestones.js'
 import { logActivity } from '../../../../lib/activity.js'
 import { postSystemComment } from '../../../../lib/comments.js'
+import { isAssignmentLocked } from '../../../../lib/kpiLock.js'
 
 async function loadMilestoneWithAccess(milestoneId, actor) {
   const result = await pool.query(
@@ -19,10 +20,13 @@ async function loadMilestoneWithAccess(milestoneId, actor) {
     return { milestone, canEditTitle: true, canEditProgress: milestone.user_id != null }
   }
   if ((actor.role === 'leader' || actor.role === 'manager') && milestone.created_by === actor.sub) {
+    // The KPI's creator adjusting an employee's milestone is an oversight action, not the
+    // assignee touching their own progress -- the end-date lock doesn't apply here.
     return { milestone, canEditTitle: true, canEditProgress: milestone.user_id != null }
   }
   if (milestone.user_id === actor.sub) {
-    return { milestone, canEditTitle: false, canEditProgress: true }
+    const locked = await isAssignmentLocked(milestone.kpi_id, actor.sub)
+    return { milestone, canEditTitle: false, canEditProgress: !locked }
   }
   return { milestone: null, canEditTitle: false, canEditProgress: false }
 }
@@ -42,7 +46,11 @@ export const PATCH = withAuth(
     let nextProgress = milestone.progress_percent
     if (progressPercent !== undefined) {
       if (!canEditProgress) {
-        return NextResponse.json({ error: 'This milestone has no progress to track' }, { status: 400 })
+        const message =
+          milestone.user_id === actor.sub
+            ? "This KPI's timeline has ended -- you can no longer update your progress."
+            : 'This milestone has no progress to track'
+        return NextResponse.json({ error: message }, { status: 400 })
       }
       const percent = Number(progressPercent)
       if (!Number.isInteger(percent) || percent < 0 || percent > 100) {

@@ -3,6 +3,7 @@ import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
 import { canTag } from '../../../../../lib/notifications.js'
 import { logActivity } from '../../../../../lib/activity.js'
+import { isAssignmentLocked } from '../../../../../lib/kpiLock.js'
 
 const SELECT_COMMENT = `SELECT c.id, c.body, c.created_at, c.is_system,
   u.id AS author_id, u.name AS author_name, u.email AS author_email, u.role AS author_role,
@@ -96,6 +97,16 @@ export const POST = withAuth(async (req, { params }, actor) => {
   // post into it (they can still comment on their own self-progress thread).
   if (track === 'review' && actor.sub === subjectUserId) {
     return NextResponse.json({ error: 'You can only view this thread' }, { status: 403 })
+  }
+
+  // Once the assignment's end date has passed, the subject loses their own voice in the
+  // self-progress thread too -- their reviewer (and anyone else with oversight) can still post
+  // there, only the person whose timeline ended cannot.
+  if (track === 'self' && actor.sub === subjectUserId && actor.role !== 'admin' && (await isAssignmentLocked(kpiId, subjectUserId))) {
+    return NextResponse.json(
+      { error: "This KPI's timeline has ended -- you can no longer comment here." },
+      { status: 403 },
+    )
   }
 
   if (typeof body !== 'string' || body.trim() === '') {

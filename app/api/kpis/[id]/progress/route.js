@@ -3,6 +3,7 @@ import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
 import { logActivity } from '../../../../../lib/activity.js'
 import { postSystemComment } from '../../../../../lib/comments.js'
+import { isAssignmentLocked } from '../../../../../lib/kpiLock.js'
 
 export const PATCH = withAuth(
   async (req, { params }, actor) => {
@@ -21,6 +22,13 @@ export const PATCH = withAuth(
     const targetUserId = actor.role === 'admin' ? Number(employeeId) : actor.sub
     if (!targetUserId || Number.isNaN(targetUserId)) {
       return NextResponse.json({ error: 'employeeId is required' }, { status: 400 })
+    }
+
+    if (actor.role !== 'admin' && (await isAssignmentLocked(kpiId, targetUserId))) {
+      return NextResponse.json(
+        { error: "This KPI's timeline has ended -- you can no longer update your progress." },
+        { status: 403 },
+      )
     }
 
     const result = await pool.query(

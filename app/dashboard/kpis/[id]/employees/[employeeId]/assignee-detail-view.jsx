@@ -89,6 +89,8 @@ function ReviewProgressForm({ kpiId, employeeId, assignment }) {
 
 export default function AssigneeDetailView({ kpi, assignment, milestones, currentUserId, canEditReview }) {
   const hasMilestones = milestones.length > 0
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const locked = Boolean(kpi.end_date) && kpi.end_date < todayStr
 
   return (
     <div>
@@ -137,6 +139,12 @@ export default function AssigneeDetailView({ kpi, assignment, milestones, curren
           </>
         )}
         {assignment.notes && <p className="kpi-meta">Notes: {assignment.notes}</p>}
+        {locked && (
+          <p className="kpi-meta">
+            This KPI&rsquo;s timeline ended on {formatDate(kpi.end_date)} — {assignment.name || assignment.email} can
+            no longer update their progress or comment here.
+          </p>
+        )}
       </div>
 
       <div className="card">
