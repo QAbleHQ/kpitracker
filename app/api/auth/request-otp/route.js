@@ -34,6 +34,13 @@ export async function POST(req) {
 
     await sendOtpEmail(normalizedEmail, code)
 
+    // Invalidate any still-outstanding code(s) from an earlier request -- otherwise a resend
+    // (page refresh, impatience while the email is in transit, a genuine second attempt) leaves
+    // multiple valid codes at once, and only the newest is ever checked at verify time. Someone
+    // typing a code from an older-but-technically-unexpired email would get a confusing "invalid"
+    // even though nothing they did was wrong.
+    await pool.query('UPDATE otps SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL', [userId])
+
     await pool.query(`INSERT INTO otps (user_id, code_hash, expires_at) VALUES ($1, $2, $3)`, [
       userId,
       codeHash,
