@@ -46,7 +46,7 @@ function EmployeeRow({ employee, leaders, managers, onDeleted }) {
       <td>{supervisorName(employee.leader_id, leaders)}</td>
       <td>{supervisorName(employee.manager_id, managers)}</td>
       <td className="actions-cell">
-        {employee.role === 'employee' && (
+        {(employee.role === 'employee' || employee.role === 'leader') && (
           <EmployeeSkillsButton employeeId={employee.id} employeeName={employee.name || employee.email} />
         )}
         <Link href={`/dashboard/employees/${employee.id}/edit`}>

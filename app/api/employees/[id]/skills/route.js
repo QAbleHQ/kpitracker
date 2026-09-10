@@ -35,7 +35,7 @@ export const POST = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const employeeResult = await pool.query("SELECT id FROM users WHERE id = $1 AND role = 'employee'", [
+    const employeeResult = await pool.query("SELECT id FROM users WHERE id = $1 AND role IN ('employee', 'leader')", [
       employeeId,
     ])
     if (!employeeResult.rows[0]) {

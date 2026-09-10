@@ -43,13 +43,13 @@ export default function SkillsetsView({ employees }) {
     <div>
       <div className="content-header">
         <h1>Skillsets</h1>
-        <p className="kpi-meta">Every employee&rsquo;s skills, visible to everyone in the org.</p>
+        <p className="kpi-meta">Every employee&rsquo;s and leader&rsquo;s skills, visible to everyone in the org.</p>
       </div>
 
       <div className="stat-grid">
         <div className="stat-tile">
           <span className="stat-value">{employees.length}</span>
-          <span className="stat-label">Employees</span>
+          <span className="stat-label">People</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{allSkills.length}</span>
@@ -69,7 +69,7 @@ export default function SkillsetsView({ employees }) {
           onChange={(e) => setSearch(e.target.value)}
         />
         <span className="kpi-meta">
-          {filtered.length} employee{filtered.length === 1 ? '' : 's'}
+          {filtered.length} {filtered.length === 1 ? 'person' : 'people'}
         </span>
       </div>
 
@@ -114,6 +114,7 @@ export default function SkillsetsView({ employees }) {
           <thead>
             <tr>
               <th>Name</th>
+              <th>Role</th>
               <th>Team Leader</th>
               <th>Manager</th>
               <th>Project</th>
@@ -126,6 +127,9 @@ export default function SkillsetsView({ employees }) {
                 <td className="name-cell">
                   <div>{e.name || '—'}</div>
                   <span className="kpi-meta">{e.email}</span>
+                </td>
+                <td>
+                  <span className={`name-tag name-tag-${e.role}`}>{e.role === 'leader' ? 'Leader' : 'Employee'}</span>
                 </td>
                 <td>{e.leader_name || e.leader_email || '—'}</td>
                 <td>{e.manager_name || e.manager_email || '—'}</td>
@@ -151,9 +155,9 @@ export default function SkillsetsView({ employees }) {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <div className="table-empty-state">
-                    <p className="kpi-meta">No employees match your filters.</p>
+                    <p className="kpi-meta">No one matches your filters.</p>
                   </div>
                 </td>
               </tr>

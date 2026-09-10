@@ -18,6 +18,7 @@ const NAV_ITEMS = {
   admin: [
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/dashboard/employees', label: 'Employees' },
+    { href: '/dashboard/leaders', label: 'Leaders' },
     { href: '/dashboard/kpis', label: 'KPIs' },
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
@@ -44,6 +45,7 @@ const NAV_ITEMS = {
   manager: [
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/dashboard/employees', label: 'Employees' },
+    { href: '/dashboard/leaders', label: 'Leaders' },
     { href: '/dashboard/kpis', label: 'KPIs' },
     { href: '/dashboard/soft-kpi-skills', label: 'Soft KPI Skill' },
     { href: '/dashboard/hard-kpi-skills', label: 'Hard KPI Skill' },
