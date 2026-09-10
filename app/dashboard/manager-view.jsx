@@ -100,6 +100,15 @@ export default function ManagerView({ user, leaders, totals, topEmployees, skill
                 {leader.kpiCount === 1 ? '' : 's'}
               </p>
               <ModuleBadges modules={leader.modules} />
+              {leader.ownKpis.kpiCount > 0 && (
+                <div className="leader-own-progress">
+                  <span className="kpi-meta">
+                    Assigned to {leader.name || leader.email} directly &middot; {leader.ownKpis.avgProgress}% (
+                    {leader.ownKpis.kpiCount} KPI{leader.ownKpis.kpiCount === 1 ? '' : 's'})
+                  </span>
+                  <ModuleBadges modules={leader.ownKpis.modules} />
+                </div>
+              )}
             </div>
             <RadialProgress value={leader.avgProgress} size={64} strokeWidth={6} />
           </div>

@@ -138,15 +138,19 @@ async function loadManagerData(managerId) {
     [managerId],
   )
   const employeeIds = employeesResult.rows.map((e) => e.id)
+  const leaderIds = leadersResult.rows.map((l) => l.id)
 
+  // A leader can be assigned a KPI directly by their manager, not just have employees assigned
+  // to them -- their own progress on that has to be fetched here too, or it's invisible on this
+  // dashboard entirely (never in their card's stats, never in the org-wide totals).
   let assignments = []
-  if (employeeIds.length > 0) {
+  if (employeeIds.length > 0 || leaderIds.length > 0) {
     const assignmentsResult = await pool.query(
       `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, k.kpi_type
        FROM kpi_assignments ka
        JOIN kpis k ON k.id = ka.kpi_id
        WHERE ka.user_id = ANY($1)`,
-      [employeeIds],
+      [[...employeeIds, ...leaderIds]],
     )
     assignments = assignmentsResult.rows
   }
@@ -159,11 +163,13 @@ async function loadManagerData(managerId) {
   const leaders = leadersResult.rows.map((leader) => {
     const leaderEmployees = employees.filter((e) => e.leader_id === leader.id)
     const leaderAssignments = assignments.filter((a) => leaderEmployees.some((e) => e.id === a.user_id))
+    const ownAssignments = assignments.filter((a) => a.user_id === leader.id)
     return {
       ...leader,
       employees: leaderEmployees,
       employeeCount: leaderEmployees.length,
       ...summarizeAssignments(leaderAssignments),
+      ownKpis: summarizeAssignments(ownAssignments),
     }
   })
 
