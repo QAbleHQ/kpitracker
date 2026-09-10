@@ -93,13 +93,13 @@ export default async function SoftKpiSkillsPage() {
           [user.id],
         )
       : await pool.query(
-          // A leader's own reports, plus every other leader (mirrors the Employees list rule),
-          // so leaders can assign KPIs to peer leaders the same way managers can to their leaders.
+          // A leader's own reports, plus peer leaders under the SAME manager (mirrors the
+          // Employees list rule) -- not every leader in the org, and not other managers' leaders.
           `SELECT id, name, email, role FROM users
            WHERE (role = 'employee' AND leader_id = $1)
-              OR (role = 'leader' AND id != $1)
+              OR (role = 'leader' AND id != $1 AND manager_id = $2 AND manager_id IS NOT NULL)
            ORDER BY role, name`,
-          [user.id],
+          [user.id, user.manager_id],
         )
 
   return <SoftKpiSkillsView items={items} employees={employeesResult.rows} />

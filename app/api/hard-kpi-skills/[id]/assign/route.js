@@ -39,9 +39,9 @@ export const PATCH = withAuth(
             : await pool.query(
                 `SELECT id FROM users WHERE id = ANY($1) AND (
                    (role = 'employee' AND leader_id = $2)
-                   OR (role = 'leader' AND id != $2)
+                   OR (role = 'leader' AND id != $2 AND manager_id = $3 AND manager_id IS NOT NULL)
                  )`,
-                [ids, actor.sub],
+                [ids, actor.sub, actor.manager_id],
               )
       if (targetResult.rows.length !== ids.length) {
         return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
