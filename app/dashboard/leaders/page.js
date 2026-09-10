@@ -30,7 +30,8 @@ export default async function LeadersBoardPage() {
   let employeeCounts = new Map()
   if (leaderIds.length > 0) {
     const assignmentsResult = await pool.query(
-      `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, k.kpi_type, k.name AS kpi_name
+      `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date,
+              k.kpi_type, k.name AS kpi_name
        FROM kpi_assignments ka
        JOIN kpis k ON k.id = ka.kpi_id
        WHERE ka.user_id = ANY($1)
@@ -63,6 +64,7 @@ export default async function LeadersBoardPage() {
         kpiType: a.kpi_type,
         status: a.status,
         progressPercent: a.progress_percent,
+        endDate: a.end_date,
       })),
       ...summarizeAssignments(ownAssignments),
       skills: skills.filter((s) => s.user_id === leader.id),

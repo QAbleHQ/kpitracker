@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { RadialProgress } from '../animated-progress.jsx'
 import { ActivityButton, ActivityModal } from '../activity-modal.jsx'
+import { formatDate } from '../../../lib/date.js'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -63,6 +64,7 @@ function avgOf(rows) {
 
 function EmployeeTypeTable({ typeGroup, rows, employeeId }) {
   if (rows.length === 0) return null
+  const todayStr = new Date().toISOString().slice(0, 10)
   return (
     <div className="assignment-type-block">
       <span className={`module-badge module-badge-${typeGroup.key}`}>{typeGroup.label}</span>
@@ -71,28 +73,39 @@ function EmployeeTypeTable({ typeGroup, rows, employeeId }) {
           <thead>
             <tr>
               <th>Name</th>
+              <th>End Date</th>
               <th>Status</th>
               <th>Progress</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.kpi_id}>
-                <td>{row.kpi_name}</td>
-                <td>
-                  <span className={`badge ${row.status}`}>{STATUS_LABEL[row.status]}</span>
-                </td>
-                <td>{row.progress_percent}%</td>
-                <td>
-                  <Link href={`/dashboard/kpis/${row.kpi_id}/employees/${employeeId}`}>
-                    <button type="button" className="secondary">
-                      View
-                    </button>
-                  </Link>
-                </td>
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const ended = Boolean(row.end_date) && row.end_date < todayStr
+              return (
+                <tr key={row.kpi_id}>
+                  <td>{row.kpi_name}</td>
+                  <td>
+                    <span className="kpi-meta">{formatDate(row.end_date) || '—'}</span>
+                  </td>
+                  <td>
+                    {ended && row.status !== 'done' ? (
+                      <span className="badge ended">Ended</span>
+                    ) : (
+                      <span className={`badge ${row.status}`}>{STATUS_LABEL[row.status]}</span>
+                    )}
+                  </td>
+                  <td>{row.progress_percent}%</td>
+                  <td>
+                    <Link href={`/dashboard/kpis/${row.kpi_id}/employees/${employeeId}`}>
+                      <button type="button" className="secondary">
+                        View
+                      </button>
+                    </Link>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

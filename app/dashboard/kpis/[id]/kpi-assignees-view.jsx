@@ -10,6 +10,7 @@ const STATUS_LABEL = {
 }
 
 export default function KpiAssigneesView({ kpi, assignees, backHref }) {
+  const todayStr = new Date().toISOString().slice(0, 10)
   const avgProgress = assignees.length
     ? Math.round(assignees.reduce((sum, a) => sum + a.progress_percent, 0) / assignees.length)
     : 0
@@ -56,36 +57,43 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
             </tr>
           </thead>
           <tbody>
-            {assignees.map((a) => (
-              <tr key={a.id}>
-                <td className="name-cell">{a.name || a.email}</td>
-                <td>
-                  {a.start_date || a.end_date ? (
-                    <span className="kpi-meta">
-                      {formatDate(a.start_date) || '–'} → {formatDate(a.end_date) || '–'}
-                    </span>
-                  ) : (
-                    <span className="kpi-meta">—</span>
-                  )}
-                </td>
-                <td>
-                  <span className={`badge ${a.status}`}>{STATUS_LABEL[a.status]}</span>
-                </td>
-                <td>
-                  <div className="table-progress-cell">
-                    <AnimatedBar value={a.progress_percent} className="table-progress-bar" />
-                    <span className="table-progress-value">{a.progress_percent}%</span>
-                  </div>
-                </td>
-                <td>
-                  <Link href={`/dashboard/kpis/${kpi.id}/employees/${a.id}`}>
-                    <button type="button" className="secondary">
-                      View
-                    </button>
-                  </Link>
-                </td>
-              </tr>
-            ))}
+            {assignees.map((a) => {
+              const ended = Boolean(a.end_date) && a.end_date < todayStr
+              return (
+                <tr key={a.id}>
+                  <td className="name-cell">{a.name || a.email}</td>
+                  <td>
+                    {a.start_date || a.end_date ? (
+                      <span className="kpi-meta">
+                        {formatDate(a.start_date) || '–'} → {formatDate(a.end_date) || '–'}
+                      </span>
+                    ) : (
+                      <span className="kpi-meta">—</span>
+                    )}
+                  </td>
+                  <td>
+                    {ended && a.status !== 'done' ? (
+                      <span className="badge ended">Ended</span>
+                    ) : (
+                      <span className={`badge ${a.status}`}>{STATUS_LABEL[a.status]}</span>
+                    )}
+                  </td>
+                  <td>
+                    <div className="table-progress-cell">
+                      <AnimatedBar value={a.progress_percent} className="table-progress-bar" />
+                      <span className="table-progress-value">{a.progress_percent}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    <Link href={`/dashboard/kpis/${kpi.id}/employees/${a.id}`}>
+                      <button type="button" className="secondary">
+                        View
+                      </button>
+                    </Link>
+                  </td>
+                </tr>
+              )
+            })}
             {assignees.length === 0 && (
               <tr>
                 <td colSpan={5}>Unassigned.</td>

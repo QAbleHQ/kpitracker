@@ -30,6 +30,7 @@ function ModuleBadges({ modules }) {
 }
 
 function LeaderCard({ leader }) {
+  const todayStr = new Date().toISOString().slice(0, 10)
   return (
     <div className="card leader-card">
       <div className="leader-card-header">
@@ -58,22 +59,29 @@ function LeaderCard({ leader }) {
               </tr>
             </thead>
             <tbody>
-              {leader.kpis.map((kpi) => (
-                <tr key={kpi.id}>
-                  <td className="name-cell">{kpi.name}</td>
-                  <td>
-                    <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
-                  </td>
-                  <td>{kpi.progressPercent}%</td>
-                  <td>
-                    <Link href={`/dashboard/kpis/${kpi.id}/employees/${leader.id}`}>
-                      <button type="button" className="secondary">
-                        View
-                      </button>
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+              {leader.kpis.map((kpi) => {
+                const ended = Boolean(kpi.endDate) && kpi.endDate < todayStr
+                return (
+                  <tr key={kpi.id}>
+                    <td className="name-cell">{kpi.name}</td>
+                    <td>
+                      {ended && kpi.status !== 'done' ? (
+                        <span className="badge ended">Ended</span>
+                      ) : (
+                        <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
+                      )}
+                    </td>
+                    <td>{kpi.progressPercent}%</td>
+                    <td>
+                      <Link href={`/dashboard/kpis/${kpi.id}/employees/${leader.id}`}>
+                        <button type="button" className="secondary">
+                          View
+                        </button>
+                      </Link>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

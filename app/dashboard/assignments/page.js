@@ -40,6 +40,7 @@ export default async function AssignmentsPage() {
 
   const rowsResult = await pool.query(
     `SELECT k.id AS kpi_id, k.name AS kpi_name, k.kpi_type, ka.status, ka.progress_percent,
+            to_char(ka.end_date, 'YYYY-MM-DD') AS end_date,
             u.id AS employee_id, u.name AS employee_name, u.email AS employee_email, u.role AS employee_role,
             l.id AS leader_id, l.name AS leader_name, l.email AS leader_email,
             m.id AS manager_id, m.name AS manager_name, m.email AS manager_email
