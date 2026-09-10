@@ -52,6 +52,8 @@ pipeline {
         dir("${APP_DIR}") {
           sh '''#!/usr/bin/env bash
             set -euo pipefail
+            # Fresh Next build each deploy — avoids stale .next output on the server
+            rm -rf .next
             npm run build
           '''
         }
