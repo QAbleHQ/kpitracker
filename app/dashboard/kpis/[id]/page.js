@@ -17,7 +17,7 @@ export default async function KpiDetailPage({ params }) {
   const session = await getSession()
   if (!session) redirect('/login')
 
-  const userResult = await pool.query('SELECT id, role FROM users WHERE id = $1', [session.sub])
+  const userResult = await pool.query('SELECT id, role, manager_id FROM users WHERE id = $1', [session.sub])
   const user = userResult.rows[0]
   if (!user) redirect('/login')
 
@@ -35,6 +35,13 @@ export default async function KpiDetailPage({ params }) {
   if (!kpi) notFound()
 
   let hasOversight = user.role === 'admin' || kpi.created_by === user.id
+  if (!hasOversight && user.role === 'leader') {
+    // A leader also has oversight of a KPI their own manager created -- the KPI/Soft/Hard
+    // Skill list pages show those to a leader ("your items + your manager's") so they can
+    // assign them down to their own employees; viewing one for that reason (without being
+    // an assignee of it themselves) was 404ing before this check existed.
+    hasOversight = kpi.created_by === user.manager_id
+  }
   if (!hasOversight && user.role === 'manager') {
     // A manager has oversight of a KPI one of their own leaders created, or one assigned to
     // anyone in their hierarchy (covers a KPI an admin created and assigned across teams) --
