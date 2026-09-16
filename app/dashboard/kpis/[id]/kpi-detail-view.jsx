@@ -54,6 +54,11 @@ function MilestoneItem({ milestone, locked }) {
     }
   }
 
+  const trackFill = progressPercent >= 100 ? 'var(--success), #22c55e' : 'var(--accent), var(--accent-2)'
+  const sliderStyle = {
+    background: `linear-gradient(to right, ${trackFill} ${progressPercent}%, var(--line-soft) ${progressPercent}%)`,
+  }
+
   return (
     <div className="milestone-item">
       <div className="milestone-title-row">
@@ -64,9 +69,11 @@ function MilestoneItem({ milestone, locked }) {
           <span className="kpi-meta">{progressPercent}%</span>
         )}
       </div>
-      <AnimatedBar value={progressPercent} />
       {locked ? (
-        <p className="kpi-meta">This KPI&rsquo;s timeline has ended — no further updates.</p>
+        <>
+          <AnimatedBar value={progressPercent} />
+          <p className="kpi-meta">This KPI&rsquo;s timeline has ended — no further updates.</p>
+        </>
       ) : (
         <div className="milestone-controls-row">
           <input
@@ -74,18 +81,21 @@ function MilestoneItem({ milestone, locked }) {
             min="0"
             max="100"
             value={progressPercent}
+            style={sliderStyle}
             onChange={(e) => setProgressPercent(Number(e.target.value))}
           />
-          <input
-            type="number"
-            min="0"
-            max="100"
-            value={progressPercent}
-            onChange={(e) => setProgressPercent(Number(e.target.value))}
-          />
-          <button onClick={handleSave} disabled={saving || !dirty}>
-            {saving ? 'Saving...' : 'Save'}
-          </button>
+          <div className="milestone-controls-group">
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={progressPercent}
+              onChange={(e) => setProgressPercent(Number(e.target.value))}
+            />
+            <button onClick={handleSave} disabled={saving || !dirty}>
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
         </div>
       )}
       {error && <p className="error">{error}</p>}

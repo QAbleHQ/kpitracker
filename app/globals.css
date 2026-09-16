@@ -1235,14 +1235,14 @@ textarea:focus-visible {
 .milestone-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   margin-top: 12px;
 }
 
 .milestone-item {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: var(--radius);
+  padding: 14px 16px;
   background: var(--paper);
 }
 
@@ -1283,20 +1283,22 @@ textarea:focus-visible {
 .milestone-controls-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  margin-top: 10px;
 }
 
-/* A plain flat track with just a colored knob -- not a second filled "progress" look, since
-   the AnimatedBar right above already shows progress. This is a scrubber, not a display. */
+/* The track itself is the progress display now (filled up to the current value via an inline
+   gradient the component computes), so there's no separate static bar duplicating it above. */
 .milestone-controls-row input[type='range'] {
   flex: 1;
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 6px;
   background: var(--line-soft);
   border-radius: 999px;
   outline: none;
   cursor: pointer;
+  transition: background 0.15s var(--ease);
 }
 
 .milestone-controls-row input[type='range']::-webkit-slider-thumb {
@@ -1305,15 +1307,15 @@ textarea:focus-visible {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--panel);
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.3);
+  background: var(--panel);
+  border: 3px solid var(--accent);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 
 .milestone-controls-row input[type='range']::-moz-range-track {
-  height: 4px;
-  background: var(--line-soft);
+  height: 6px;
+  background: transparent;
   border-radius: 999px;
 }
 
@@ -1321,10 +1323,17 @@ textarea:focus-visible {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--panel);
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.3);
+  background: var(--panel);
+  border: 3px solid var(--accent);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
+}
+
+.milestone-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .milestone-controls-row input[type='number'] {
@@ -1333,11 +1342,18 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .milestone-controls-row button {
   padding: 6px 12px;
   font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .milestone-controls-row input[type='range'] {
+    transition: none;
+  }
 }
 
 .add-milestone-box {
