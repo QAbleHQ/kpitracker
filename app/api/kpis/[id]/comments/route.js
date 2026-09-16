@@ -120,7 +120,7 @@ export const POST = withAuth(async (req, { params }, actor) => {
     : []
 
   for (const targetId of requestedTagIds) {
-    if (!(await canTag(actor.sub, targetId))) {
+    if (!(await canTag(actor.sub, targetId, subjectUserId))) {
       return NextResponse.json({ error: 'You can only tag people in your reporting line' }, { status: 400 })
     }
   }

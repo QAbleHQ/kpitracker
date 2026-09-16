@@ -50,11 +50,12 @@ export default function CommentsThread({ kpiId, subjectUserId, currentUserId, tr
 
   useEffect(() => {
     if (readOnly) return
-    fetch('/api/notifications/taggable')
+    const suffix = subjectUserId ? `?subjectUserId=${subjectUserId}` : ''
+    fetch(`/api/notifications/taggable${suffix}`)
       .then((res) => res.json())
       .then((data) => setTaggableUsers(data.users || []))
       .catch(() => setTaggableUsers([]))
-  }, [readOnly])
+  }, [readOnly, subjectUserId])
 
   function toggleTag(id) {
     setSelectedTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
