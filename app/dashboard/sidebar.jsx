@@ -59,7 +59,9 @@ const COLLAPSE_STORAGE_KEY = 'kpitracker-sidebar-collapsed'
 
 export default function Sidebar({ user }) {
   const pathname = usePathname()
-  const items = NAV_ITEMS[user.role] || []
+  // Every role manages their own password/profile the same way, so this is appended once here
+  // instead of being duplicated at the end of each role's list above.
+  const items = [...(NAV_ITEMS[user.role] || []), { href: '/dashboard/profile', label: 'Profile' }]
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
 

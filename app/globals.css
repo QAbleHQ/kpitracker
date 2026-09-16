@@ -179,6 +179,31 @@ textarea:focus-visible {
   font-size: 14px;
 }
 
+.success-text {
+  color: var(--success);
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.profile-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 320px;
+  margin-top: 12px;
+}
+
+.profile-password-form input {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.profile-password-form button {
+  align-self: flex-start;
+}
+
 /* Global loader — shown by app/loading.js and app/dashboard/loading.js during page/route loads */
 .loader {
   --d: 22px;

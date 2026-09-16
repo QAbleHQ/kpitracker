@@ -178,4 +178,11 @@ ALTER TABLE employee_skills ADD COLUMN IF NOT EXISTS rating SMALLINT NOT NULL DE
 -- defining the KPI/Soft/Hard KPI Skill. kpis.start_date/end_date are left in place for older rows
 -- that still carry a KPI-level range, but new KPIs are created without one.
 ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS start_date DATE;
+
+-- Optional password login alongside OTP -- NULL until the user sets one from their profile, so
+-- existing accounts keep working with OTP-only until they opt in. failed_login_attempts/
+-- login_locked_until throttle brute-forcing a password the same way OTP attempts are capped.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
 ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS end_date DATE;
