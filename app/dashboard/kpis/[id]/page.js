@@ -34,6 +34,37 @@ export default async function KpiDetailPage({ params }) {
   const kpi = kpiResult.rows[0]
   if (!kpi) notFound()
 
+  // Being an assignee always takes priority over any oversight you might also have on this
+  // KPI -- e.g. a leader viewing one their manager created and assigned directly to them (the
+  // leader also has oversight of manager-created items, so they can assign them down to their
+  // own employees, but that must never shadow their own progress/comments view on the ones
+  // assigned straight to them). Checked first, before any oversight branch runs.
+  const assignResult = await pool.query(
+    `SELECT status, progress_percent, notes, reviewer_status, reviewer_progress_percent, reviewer_notes,
+            to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date
+     FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2`,
+    [kpiId, user.id],
+  )
+  const ownAssignment = assignResult.rows[0]
+
+  if (ownAssignment) {
+    const backHref = getBackHref(user.role, kpi.kpi_type, true)
+    const milestonesResult = await pool.query(
+      'SELECT id, title, progress_percent FROM milestones WHERE kpi_id = $1 AND user_id = $2 ORDER BY id',
+      [kpiId, user.id],
+    )
+
+    return (
+      <KpiDetailView
+        key={kpi.id}
+        kpi={{ ...kpi, ...ownAssignment }}
+        milestones={milestonesResult.rows}
+        currentUser={user}
+        backHref={backHref}
+      />
+    )
+  }
+
   let hasOversight = user.role === 'admin' || kpi.created_by === user.id
   if (!hasOversight && user.role === 'leader') {
     // A leader also has oversight of a KPI their own manager created -- the KPI/Soft/Hard
@@ -62,37 +93,9 @@ export default async function KpiDetailPage({ params }) {
     )
     hasOversight = scopeResult.rows.length > 0
   }
-  const backHref = getBackHref(user.role, kpi.kpi_type, !hasOversight)
+  if (!hasOversight) notFound()
 
-  if (!hasOversight) {
-    // Not the creator/an overseer -- render the self-edit view if they're an assignee
-    // (an employee on their own KPI, or a leader on a KPI their manager assigned to them).
-    // This takes priority over oversight even for a leader who also has reports on this
-    // same shared KPI -- being an assignee always means you can edit your own progress here.
-    const assignResult = await pool.query(
-      `SELECT status, progress_percent, notes, reviewer_status, reviewer_progress_percent, reviewer_notes,
-              to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date
-       FROM kpi_assignments WHERE kpi_id = $1 AND user_id = $2`,
-      [kpiId, user.id],
-    )
-    const assignment = assignResult.rows[0]
-    if (!assignment) notFound()
-
-    const milestonesResult = await pool.query(
-      'SELECT id, title, progress_percent FROM milestones WHERE kpi_id = $1 AND user_id = $2 ORDER BY id',
-      [kpiId, user.id],
-    )
-
-    return (
-      <KpiDetailView
-        key={kpi.id}
-        kpi={{ ...kpi, ...assignment }}
-        milestones={milestonesResult.rows}
-        currentUser={user}
-        backHref={backHref}
-      />
-    )
-  }
+  const backHref = getBackHref(user.role, kpi.kpi_type, false)
 
   const assigneesResult = await pool.query(
     `SELECT u.id, u.name, u.email, ka.status, ka.progress_percent,
