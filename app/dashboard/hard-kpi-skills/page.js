@@ -93,13 +93,10 @@ export default async function HardKpiSkillsPage() {
           [user.id],
         )
       : await pool.query(
-          // A leader's own reports, plus peer leaders under the SAME manager (mirrors the
-          // Employees list rule) -- not every leader in the org, and not other managers' leaders.
-          `SELECT id, name, email, role FROM users
-           WHERE (role = 'employee' AND leader_id = $1)
-              OR (role = 'leader' AND id != $1 AND manager_id = $2 AND manager_id IS NOT NULL)
-           ORDER BY role, name`,
-          [user.id, user.manager_id],
+          // A leader can only assign to their own direct-report employees -- never another
+          // leader, even a peer under the same manager.
+          `SELECT id, name, email, role FROM users WHERE role = 'employee' AND leader_id = $1 ORDER BY name`,
+          [user.id],
         )
 
   return <HardKpiSkillsView items={items} employees={employeesResult.rows} />

@@ -49,11 +49,10 @@ export const PATCH = withAuth(
               [eIds, actor.sub],
             )
           : await pool.query(
-              `SELECT id FROM users WHERE id = ANY($1) AND (
-                 (role = 'employee' AND leader_id = $2)
-                 OR (role = 'leader' AND id != $2 AND manager_id = $3 AND manager_id IS NOT NULL)
-               )`,
-              [eIds, actor.sub, actor.manager_id],
+              // A leader can only assign to their own direct-report employees -- never
+              // another leader, even a peer under the same manager.
+              `SELECT id FROM users WHERE id = ANY($1) AND role = 'employee' AND leader_id = $2`,
+              [eIds, actor.sub],
             )
     if (targetResult.rows.length !== eIds.length) {
       return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
