@@ -133,7 +133,15 @@ function existingDate(assignees, field) {
 
 function AssignControls({ item, employees, onDone }) {
   const router = useRouter()
-  const [selectedIds, setSelectedIds] = useState(new Set(item.assignees.map((a) => a.id)))
+  // This item can already be assigned to people outside this viewer's own reach -- a leader
+  // opening this panel for one their manager also assigned to other leaders, say. Only
+  // pre-select (and therefore only ever touch) assignees that also appear in `employees`;
+  // anyone else is left alone by this panel entirely, not silently dropped on save.
+  const employeeIdSet = useMemo(() => new Set(employees.map((e) => e.id)), [employees])
+  const [selectedIds, setSelectedIds] = useState(
+    () => new Set(item.assignees.filter((a) => employeeIdSet.has(a.id)).map((a) => a.id)),
+  )
+  const outOfScopeCount = item.assignees.length - item.assignees.filter((a) => employeeIdSet.has(a.id)).length
   const [startDate, setStartDate] = useState(existingDate(item.assignees, 'start_date'))
   const [endDate, setEndDate] = useState(existingDate(item.assignees, 'end_date'))
   const [saving, setSaving] = useState(false)
@@ -189,6 +197,12 @@ function AssignControls({ item, employees, onDone }) {
   return (
     <div className="assign-multi">
       <p className="kpi-meta">Select everyone this applies to:</p>
+      {outOfScopeCount > 0 && (
+        <p className="kpi-meta">
+          {outOfScopeCount} other assignee{outOfScopeCount === 1 ? '' : 's'} outside your team aren&rsquo;t shown
+          here and won&rsquo;t be affected by this save.
+        </p>
+      )}
       <div className="assign-checklist">
         {employees.map((e) => (
           <label key={e.id} className="assign-checkbox-row">

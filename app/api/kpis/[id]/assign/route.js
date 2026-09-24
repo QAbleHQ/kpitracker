@@ -24,33 +24,39 @@ export const PATCH = withAuth(
     const { employeeIds, startDate, endDate } = await req.json()
     const ids = Array.isArray(employeeIds) ? [...new Set(employeeIds.map(Number))] : []
 
-    if (ids.length > 0) {
-      const targetResult =
-        actor.role === 'admin'
-          ? await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role IN ('employee', 'leader')", [ids])
-          : actor.role === 'manager'
-            ? await pool.query(
-                `SELECT id FROM users WHERE id = ANY($1) AND (
-                   (role = 'leader' AND manager_id = $2)
-                   OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $2))
-                 )`,
-                [ids, actor.sub],
-              )
-            : await pool.query(
-                // A leader can only assign to their own direct-report employees -- never
-                // another leader, even a peer under the same manager.
-                `SELECT id FROM users WHERE id = ANY($1) AND role = 'employee' AND leader_id = $2`,
-                [ids, actor.sub],
-              )
-      if (targetResult.rows.length !== ids.length) {
-        return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
-      }
+    // The actor's full assignable universe -- not just the submitted ids -- so the save below
+    // can be scoped to it. A KPI can carry assignees outside this actor's own reach (e.g. a
+    // leader viewing a KPI their manager also assigned directly to other leaders); this actor
+    // must never see, submit, or delete those, even by omission.
+    const scopeResult =
+      actor.role === 'admin'
+        ? await pool.query("SELECT id FROM users WHERE role IN ('employee', 'leader')")
+        : actor.role === 'manager'
+          ? await pool.query(
+              `SELECT id FROM users WHERE
+                 (role = 'leader' AND manager_id = $1)
+                 OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))`,
+              [actor.sub],
+            )
+          : await pool.query(
+              // A leader can only assign to their own direct-report employees -- never
+              // another leader, even a peer under the same manager.
+              `SELECT id FROM users WHERE role = 'employee' AND leader_id = $1`,
+              [actor.sub],
+            )
+    const scopeIds = scopeResult.rows.map((r) => r.id)
+    const scopeSet = new Set(scopeIds)
+
+    if (!ids.every((id) => scopeSet.has(id))) {
+      return NextResponse.json({ error: 'One or more assignees not found' }, { status: 400 })
     }
 
     const existingResult = await pool.query('SELECT user_id FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
-    const existingIds = new Set(existingResult.rows.map((r) => r.user_id))
+    const existingIds = new Set(existingResult.rows.map((r) => r.user_id).filter((id) => scopeSet.has(id)))
 
-    await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
+    // Scoped to the actor's own assignable universe -- an existing assignee outside it (a
+    // manager-assigned peer leader, say) is left completely untouched by this save.
+    await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1 AND user_id = ANY($2)', [kpiId, scopeIds])
     for (const employeeId of ids) {
       await pool.query(
         'INSERT INTO kpi_assignments (kpi_id, user_id, start_date, end_date) VALUES ($1, $2, $3, $4)',
