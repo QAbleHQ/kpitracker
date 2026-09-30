@@ -12,6 +12,7 @@ export const EMPLOYEE_SKILL_OPTIONS = [
   'Git and Git Bash',
   'GitHub Actions',
   'CI/CD Pipeline',
+  'Interview Ready',
   'Kane AI Automation',
   'Katalon',
   'Mobile Automation',
