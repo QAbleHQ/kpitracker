@@ -141,7 +141,8 @@ function AssignControls({ item, employees, onDone }) {
   const [selectedIds, setSelectedIds] = useState(
     () => new Set(item.assignees.filter((a) => employeeIdSet.has(a.id)).map((a) => a.id)),
   )
-  const outOfScopeCount = item.assignees.length - item.assignees.filter((a) => employeeIdSet.has(a.id)).length
+  const outOfScopeCount =
+    item.hiddenAssigneeCount + item.assignees.length - item.assignees.filter((a) => employeeIdSet.has(a.id)).length
   const [startDate, setStartDate] = useState(existingDate(item.assignees, 'start_date'))
   const [endDate, setEndDate] = useState(existingDate(item.assignees, 'end_date'))
   const [saving, setSaving] = useState(false)
@@ -278,7 +279,7 @@ function HardKpiSkillRow({ item, employees, onDeleted, checked, onToggle, checkb
       </td>
       <td className="name-cell">{item.name}</td>
       <td>
-        <AssigneeCountBadge assignees={item.assignees} />
+        <AssigneeCountBadge assignees={item.assignees} hiddenCount={item.hiddenAssigneeCount} />
       </td>
       <td>
         <span className="description-cell" title={item.description || ''}>

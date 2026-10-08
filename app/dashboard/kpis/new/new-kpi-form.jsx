@@ -8,7 +8,7 @@ import SkillNameField from '../../skill-name-field.jsx'
 import { KPI_NAME_OPTIONS } from '../../kpi-options.js'
 import { KPI_MEASURE_OPTIONS } from '../../kpi-measure-options.js'
 
-export default function NewKpiForm() {
+export default function NewKpiForm({ employees }) {
   const router = useRouter()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -50,8 +50,13 @@ export default function NewKpiForm() {
         <div className="content-header">
           <h1>{createdKpi.name}</h1>
         </div>
-        <p className="kpi-meta">KPI created. Add milestones below, or finish now.</p>
-        <MilestonesManager kpiId={createdKpi.id} milestones={[]} refreshOnChange={false} />
+        <p className="kpi-meta">KPI created. Add milestones below and assign each one to the people who should work on it, or finish now.</p>
+        <MilestonesManager
+          kpiId={createdKpi.id}
+          milestones={[]}
+          refreshOnChange={false}
+          assignment={{ employees, byMilestone: {}, kpiAssignees: [] }}
+        />
         <div className="kpi-controls" style={{ marginTop: 16 }}>
           <button type="button" onClick={handleFinish}>
             Finish

@@ -38,15 +38,36 @@ export const PATCH = withAuth(
   { roles: ['leader', 'manager', 'admin'] },
 )
 
+// Anyone who can see a KPI in their list can delete it -- but only while nobody is assigned to it,
+// for every role including admin. Scope mirrors the KPIs list: admin sees all; a leader sees their
+// own plus their manager's; a manager sees their own.
 export const DELETE = withAuth(
   async (req, { params }, actor) => {
     const kpiId = Number(params.id)
-    const kpi = await loadKpi(kpiId, actor)
-    if (!kpi) {
+    const visible =
+      actor.role === 'admin'
+        ? await pool.query('SELECT id FROM kpis WHERE id = $1 AND kpi_type IS NULL', [kpiId])
+        : await pool.query(
+            'SELECT id FROM kpis WHERE id = $1 AND kpi_type IS NULL AND (created_by = $2 OR created_by = $3)',
+            [kpiId, actor.sub, actor.role === 'leader' ? actor.manager_id : null],
+          )
+    if (!visible.rows[0]) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    await pool.query('DELETE FROM kpis WHERE id = $1', [kpiId])
+    // Check and delete in one statement so an assignment made in between can't slip past.
+    const deleted = await pool.query(
+      `DELETE FROM kpis WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM kpi_assignments WHERE kpi_id = $1) RETURNING id`,
+      [kpiId],
+    )
+    if (!deleted.rows[0]) {
+      const count = await pool.query('SELECT COUNT(*)::int AS count FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
+      const n = count.rows[0].count
+      return NextResponse.json(
+        { error: `This KPI is assigned to ${n} ${n === 1 ? 'person' : 'people'}. Remove all assignees before deleting it.` },
+        { status: 409 },
+      )
+    }
     return NextResponse.json({ message: 'Deleted' })
   },
   { roles: ['leader', 'manager', 'admin'] },

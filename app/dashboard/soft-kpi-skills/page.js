@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getSession } from '../../../lib/session.js'
 import { pool } from '../../../lib/db.js'
+import { getAssignScopeIds, splitByScope } from '../../../lib/assignableUsers.js'
 import SoftKpiSkillsView from './soft-kpi-skills-view.jsx'
 
 export default async function SoftKpiSkillsPage() {
@@ -63,8 +64,13 @@ export default async function SoftKpiSkillsPage() {
     )
     assignments = assignmentsResult.rows
   }
+  // Names outside the viewer's own team (a leader's employees / a manager's leaders) are only counted.
+  const scopeIds = await getAssignScopeIds(user)
   const items = itemsResult.rows.map((item) => {
-    const itemAssignments = assignments.filter((a) => a.kpi_id === item.id)
+    const { visible: itemAssignments, hiddenCount: hiddenAssigneeCount } = splitByScope(
+      assignments.filter((a) => a.kpi_id === item.id),
+      scopeIds,
+    )
     const avgProgress = itemAssignments.length
       ? Math.round(itemAssignments.reduce((sum, a) => sum + a.progress_percent, 0) / itemAssignments.length)
       : 0
@@ -79,19 +85,14 @@ export default async function SoftKpiSkillsPage() {
         end_date: a.end_date,
       })),
       avgProgress,
+      hiddenAssigneeCount,
     }
   })
 
   const employeesResult = isAdmin
     ? await pool.query("SELECT id, name, email, role FROM users WHERE role IN ('employee', 'leader') ORDER BY role, name")
     : user.role === 'manager'
-      ? await pool.query(
-          `SELECT id, name, email, role FROM users
-           WHERE (role = 'leader' AND manager_id = $1)
-              OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))
-           ORDER BY role, name`,
-          [user.id],
-        )
+      ? await pool.query("SELECT id, name, email, role FROM users WHERE role = 'leader' AND manager_id = $1 ORDER BY name", [user.id])
       : await pool.query(
           // A leader can only assign to their own direct-report employees -- never another
           // leader, even a peer under the same manager.

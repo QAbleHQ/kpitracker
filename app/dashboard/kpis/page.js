@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getSession } from '../../../lib/session.js'
 import { pool } from '../../../lib/db.js'
+import { getAssignScopeIds, splitByScope } from '../../../lib/assignableUsers.js'
 import KpisView from './kpis-view.jsx'
 
 export default async function KpisPage() {
@@ -17,7 +18,6 @@ export default async function KpisPage() {
   const kpisResult = isAdmin
     ? await pool.query(
         `SELECT k.id, k.skill_id, k.name, k.description,
-                to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
                 k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
          FROM kpis k
          WHERE k.kpi_type IS NULL
@@ -28,7 +28,6 @@ export default async function KpisPage() {
           // A leader sees their own KPIs plus every KPI their manager created, so they can
           // assign the manager's KPIs down to their own employees too.
           `SELECT k.id, k.skill_id, k.name, k.description,
-                  to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
                   k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
            FROM kpis k
            WHERE (k.created_by = $1 OR k.created_by = $2) AND k.kpi_type IS NULL ORDER BY k.created_at DESC`,
@@ -36,7 +35,6 @@ export default async function KpisPage() {
         )
       : await pool.query(
           `SELECT k.id, k.skill_id, k.name, k.description,
-                  to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
                   k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at
            FROM kpis k
            WHERE k.created_by = $1 AND k.kpi_type IS NULL ORDER BY k.created_at DESC`,
@@ -54,8 +52,7 @@ export default async function KpisPage() {
     milestones = milestonesResult.rows
 
     const assignmentsResult = await pool.query(
-      `SELECT ka.kpi_id, ka.status, ka.progress_percent, u.id, u.name, u.email,
-              to_char(ka.start_date, 'YYYY-MM-DD') AS start_date, to_char(ka.end_date, 'YYYY-MM-DD') AS end_date
+      `SELECT ka.kpi_id, ka.status, ka.progress_percent, u.id, u.name, u.email
        FROM kpi_assignments ka
        JOIN users u ON u.id = ka.user_id
        WHERE ka.kpi_id = ANY($1) ORDER BY u.name`,
@@ -63,8 +60,13 @@ export default async function KpisPage() {
     )
     assignments = assignmentsResult.rows
   }
+  // Names outside the viewer's own team (a leader's employees / a manager's leaders) are only counted.
+  const scopeIds = await getAssignScopeIds(user)
   const kpis = kpisResult.rows.map((kpi) => {
-    const kpiAssignments = assignments.filter((a) => a.kpi_id === kpi.id)
+    const { visible: kpiAssignments, hiddenCount: hiddenAssigneeCount } = splitByScope(
+      assignments.filter((a) => a.kpi_id === kpi.id),
+      scopeIds,
+    )
     const avgProgress = kpiAssignments.length
       ? Math.round(kpiAssignments.reduce((sum, a) => sum + a.progress_percent, 0) / kpiAssignments.length)
       : 0
@@ -75,29 +77,11 @@ export default async function KpisPage() {
         id: a.id,
         name: a.name,
         email: a.email,
-        start_date: a.start_date,
-        end_date: a.end_date,
       })),
       avgProgress,
+      hiddenAssigneeCount,
     }
   })
 
-  const employeesResult = isAdmin
-    ? await pool.query("SELECT id, name, email, role FROM users WHERE role IN ('employee', 'leader') ORDER BY role, name")
-    : user.role === 'manager'
-      ? await pool.query(
-          `SELECT id, name, email, role FROM users
-           WHERE (role = 'leader' AND manager_id = $1)
-              OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))
-           ORDER BY role, name`,
-          [user.id],
-        )
-      : await pool.query(
-          // A leader can only assign to their own direct-report employees -- never another
-          // leader, even a peer under the same manager.
-          `SELECT id, name, email, role FROM users WHERE role = 'employee' AND leader_id = $1 ORDER BY name`,
-          [user.id],
-        )
-
-  return <KpisView kpis={kpis} employees={employeesResult.rows} />
+  return <KpisView kpis={kpis} />
 }

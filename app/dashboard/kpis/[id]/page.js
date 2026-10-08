@@ -3,6 +3,7 @@ import { getSession } from '../../../../lib/session.js'
 import { pool } from '../../../../lib/db.js'
 import KpiDetailView from './kpi-detail-view.jsx'
 import KpiAssigneesView from './kpi-assignees-view.jsx'
+import { getAssignScopeIds, splitByScope } from '../../../../lib/assignableUsers.js'
 
 function getBackHref(role, kpiType, isSelfView) {
   if (role === 'employee') return '/dashboard'
@@ -24,7 +25,6 @@ export default async function KpiDetailPage({ params }) {
   const kpiId = Number(params.id)
   const kpiResult = await pool.query(
     `SELECT k.id, k.name, k.description, k.created_by, k.kpi_type,
-            to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
             s.name AS skill_name, s.type AS skill_type
      FROM kpis k
      LEFT JOIN skills s ON s.id = k.skill_id
@@ -105,5 +105,9 @@ export default async function KpiDetailPage({ params }) {
     [kpiId],
   )
 
-  return <KpiAssigneesView key={kpi.id} kpi={kpi} assignees={assigneesResult.rows} backHref={backHref} />
+  // Only the viewer's own team is listed (a leader's employees, a manager's leaders); the rest are
+  // just counted.
+  const { visible, hiddenCount } = splitByScope(assigneesResult.rows, await getAssignScopeIds(user))
+
+  return <KpiAssigneesView key={kpi.id} kpi={kpi} assignees={visible} hiddenCount={hiddenCount} backHref={backHref} />
 }

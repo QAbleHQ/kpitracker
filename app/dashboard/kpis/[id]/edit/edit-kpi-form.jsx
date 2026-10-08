@@ -8,7 +8,8 @@ import SkillNameField from '../../../skill-name-field.jsx'
 import { KPI_NAME_OPTIONS } from '../../../kpi-options.js'
 import { KPI_MEASURE_OPTIONS } from '../../../kpi-measure-options.js'
 
-export default function EditKpiForm({ kpi, milestones }) {
+export default function EditKpiForm({ kpi, milestones, assignees, milestoneAssignees, employees, canEdit }) {
+  const assignment = { employees, byMilestone: milestoneAssignees, kpiAssignees: assignees }
   const router = useRouter()
   const [name, setName] = useState(kpi.name)
   const [description, setDescription] = useState(kpi.description ?? '')
@@ -37,6 +38,29 @@ export default function EditKpiForm({ kpi, milestones }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  // Someone who can assign this KPI but didn't create it (a leader on their manager's KPI) sees
+  // it read-only: the milestones, each with its own assign control for their team.
+  if (!canEdit) {
+    return (
+      <div>
+        <div className="content-header">
+          <h1>{kpi.name}</h1>
+          <Link href="/dashboard/kpis">
+            <button type="button" className="secondary">
+              Back
+            </button>
+          </Link>
+        </div>
+        {kpi.description && (
+          <div className="card">
+            <p className="kpi-meta">{kpi.description}</p>
+          </div>
+        )}
+        <MilestonesManager kpiId={kpi.id} milestones={milestones} readOnly assignment={assignment} />
+      </div>
+    )
   }
 
   return (
@@ -76,7 +100,7 @@ export default function EditKpiForm({ kpi, milestones }) {
           {error && <p className="error">{error}</p>}
         </form>
       </div>
-      <MilestonesManager kpiId={kpi.id} milestones={milestones} />
+      <MilestonesManager kpiId={kpi.id} milestones={milestones} assignment={assignment} />
     </div>
   )
 }

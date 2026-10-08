@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { pool } from '../../../../../lib/db.js'
 import { withAuth } from '../../../../../lib/withAuth.js'
-import { copyMilestoneTemplatesToAssignment } from '../../../../../lib/milestones.js'
 import { logActivity } from '../../../../../lib/activity.js'
 
 export const PATCH = withAuth(
@@ -21,7 +20,7 @@ export const PATCH = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { employeeIds, startDate, endDate } = await req.json()
+    const { employeeIds, startDate, endDate, updateExistingDates } = await req.json()
     const ids = Array.isArray(employeeIds) ? [...new Set(employeeIds.map(Number))] : []
 
     // The actor's full assignable universe -- not just the submitted ids -- so the save below
@@ -32,12 +31,7 @@ export const PATCH = withAuth(
       actor.role === 'admin'
         ? await pool.query("SELECT id FROM users WHERE role IN ('employee', 'leader')")
         : actor.role === 'manager'
-          ? await pool.query(
-              `SELECT id FROM users WHERE
-                 (role = 'leader' AND manager_id = $1)
-                 OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $1))`,
-              [actor.sub],
-            )
+          ? await pool.query("SELECT id FROM users WHERE role = 'leader' AND manager_id = $1", [actor.sub])
           : await pool.query(
               // A leader can only assign to their own direct-report employees -- never
               // another leader, even a peer under the same manager.
@@ -52,26 +46,40 @@ export const PATCH = withAuth(
     }
 
     const existingResult = await pool.query('SELECT user_id FROM kpi_assignments WHERE kpi_id = $1', [kpiId])
-    const existingIds = new Set(existingResult.rows.map((r) => r.user_id).filter((id) => scopeSet.has(id)))
+    const existingSet = new Set(existingResult.rows.map((r) => r.user_id))
+    const selected = new Set(ids)
+    const toAdd = ids.filter((id) => !existingSet.has(id))
+    const kept = ids.filter((id) => existingSet.has(id))
+    const toRemove = [...existingSet].filter((id) => scopeSet.has(id) && !selected.has(id))
 
-    // Scoped to the actor's own assignable universe -- an existing assignee outside it (a
-    // manager-assigned peer leader, say) is left completely untouched by this save.
-    await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1 AND user_id = ANY($2)', [kpiId, scopeIds])
-    for (const employeeId of ids) {
-      await pool.query(
-        'INSERT INTO kpi_assignments (kpi_id, user_id, start_date, end_date) VALUES ($1, $2, $3, $4)',
-        [kpiId, employeeId, startDate || null, endDate || null],
-      )
-      await copyMilestoneTemplatesToAssignment(kpiId, employeeId)
-      if (!existingIds.has(employeeId)) {
-        await logActivity({ userId: employeeId, action: 'assigned', description: 'Assigned to this KPI', kpiId })
-      }
-    }
-    const keptIds = new Set(ids)
-    for (const employeeId of existingIds) {
-      if (!keptIds.has(employeeId)) {
+    // Add and remove only the difference -- never delete and re-create everyone, which would wipe
+    // the progress/notes/assessment of people who stay on the KPI. Milestones aren't handed out
+    // here either: they're assigned one at a time, per milestone.
+    if (toRemove.length > 0) {
+      await pool.query('DELETE FROM milestones WHERE kpi_id = $1 AND user_id = ANY($2)', [kpiId, toRemove])
+      await pool.query('DELETE FROM kpi_assignments WHERE kpi_id = $1 AND user_id = ANY($2)', [kpiId, toRemove])
+      for (const employeeId of toRemove) {
         await logActivity({ userId: employeeId, action: 'unassigned', description: 'Removed from this KPI', kpiId })
       }
+    }
+    for (const employeeId of toAdd) {
+      // Newly on the KPI: milestone copies left from an earlier assignment aren't theirs any more.
+      await pool.query('DELETE FROM milestones WHERE kpi_id = $1 AND user_id = $2', [kpiId, employeeId])
+      await pool.query('INSERT INTO kpi_assignments (kpi_id, user_id, start_date, end_date) VALUES ($1, $2, $3, $4)', [
+        kpiId,
+        employeeId,
+        startDate || null,
+        endDate || null,
+      ])
+      await logActivity({ userId: employeeId, action: 'assigned', description: 'Assigned to this KPI', kpiId })
+    }
+    if (updateExistingDates && kept.length > 0) {
+      await pool.query('UPDATE kpi_assignments SET start_date = $3, end_date = $4 WHERE kpi_id = $1 AND user_id = ANY($2)', [
+        kpiId,
+        kept,
+        startDate || null,
+        endDate || null,
+      ])
     }
 
     const assignees = await pool.query(

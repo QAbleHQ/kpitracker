@@ -41,13 +41,7 @@ export const PATCH = withAuth(
       actor.role === 'admin'
         ? await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role IN ('employee', 'leader')", [eIds])
         : actor.role === 'manager'
-          ? await pool.query(
-              `SELECT id FROM users WHERE id = ANY($1) AND (
-                 (role = 'leader' AND manager_id = $2)
-                 OR (role = 'employee' AND leader_id IN (SELECT id FROM users WHERE role = 'leader' AND manager_id = $2))
-               )`,
-              [eIds, actor.sub],
-            )
+          ? await pool.query("SELECT id FROM users WHERE id = ANY($1) AND role = 'leader' AND manager_id = $2", [eIds, actor.sub])
           : await pool.query(
               // A leader can only assign to their own direct-report employees -- never
               // another leader, even a peer under the same manager.

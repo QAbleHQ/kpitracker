@@ -21,7 +21,7 @@ const ROLES = [
     intro: 'Leaders manage their own reports day to day, and can be assigned KPIs themselves.',
     points: [
       'Employees — your direct reports, plus every other Leader in the org (so you can see your peers), but not other Leaders’ employees.',
-      'KPIs / Soft KPI Skill / Hard KPI Skill — create, edit, delete, and assign, to your reports or to other Leaders.',
+      'KPIs / Soft KPI Skill / Hard KPI Skill — create, edit, delete, and assign — only to your own employees. Other Leaders, and anyone assigned outside your team, are never listed (you only see a count).',
       'Assigned to Me — KPIs where you are the assignee (a Leader can be assigned a KPI just like an employee, usually by your Manager).',
       'Assignments — a flat, searchable list of every employee ↔ KPI pairing you can see, with quick links into each one’s progress.',
       'Overview — an animated summary: employee count, total KPIs, overall progress, a breakdown by module (KPIs / Soft / Hard), and a "Top skilled employees" section (anyone under you rated 4 or 5 stars on a skill).',
@@ -39,7 +39,7 @@ const ROLES = [
       'If a Leader is assigned a KPI directly (not through their team), that shows as a separate "Assigned to [Leader] directly" line on their card, and rolls into the org-wide totals — it’s tracked apart from their team’s aggregate progress.',
       'Leaders — a dedicated board (its own page) showing every Leader under you: their own KPI progress and their skillset, in one place, with a Skills button to manage it right there.',
       'Employees — every Leader under you, plus every employee under those Leaders.',
-      'KPIs / Soft KPI Skill / Hard KPI Skill / Assignments — same tools as a Leader, scoped to your Leaders and their employees.',
+      'KPIs / Soft KPI Skill / Hard KPI Skill / Assignments — create, edit, delete, and assign — only to your own Leaders. You don’t pick employees when assigning; each Leader assigns to their own team. Assignees outside your Leaders show only as a count.',
       'You can add or edit skill tags (with a 1-5 star rating) for both employees and Leaders in your hierarchy, from the Skills button on the Employees page or the Leaders board.',
     ],
     outro: 'Managers don’t see a plain “Skills” nav item — skills are managed as Hard/Soft KPI Skills (progress-tracked goals) or as skill tags (Employee Skills, a static rated profile) instead.',
@@ -64,7 +64,7 @@ const ROLES = [
 
 const ROLE_MATRIX = [
   ['Sidebar nav', 'My KPIs, Skillsets', 'Overview, Employees, KPIs, Soft/Hard KPI Skill, Assigned to Me, Assignments, Skillsets', 'Dashboard, Employees, Leaders, KPIs, Soft/Hard KPI Skill, Assignments, Skillsets', 'Same as Manager, plus Skillsets'],
-  ['Sees', 'Only their own assigned KPIs', 'Their own reports + all other Leaders', 'Their Leaders + those Leaders’ employees', 'Everyone in the org'],
+  ['Sees', 'Only their own assigned KPIs', 'Their own reports (other Leaders and others’ assignees show only as a count)', 'Their Leaders + those Leaders’ employees', 'Everyone in the org'],
   ['Can invite people', false, true, true, true],
   ['Can create/edit KPIs & Hard/Soft Skills', false, true, true, true],
   ['Can assign KPIs/Skills (with a date range)', false, true, true, true],
@@ -95,11 +95,11 @@ const FAQS = [
   },
   {
     q: 'I assigned a KPI to 12 people at once — it only let me pick 10',
-    a: 'Bulk-assign is capped at 10 employees × 5 KPIs per action, to keep the confirmation list manageable. Repeat the bulk-assign action for the remainder.',
+    a: 'Bulk assign (Soft/Hard KPI Skill lists) is capped at 10 employees × 5 items per action, to keep the confirmation list manageable. Repeat it for the remainder. KPIs themselves are assigned one at a time from their Edit screen.',
   },
   {
     q: 'Where do I set the start/end date for a KPI?',
-    a: 'Not when creating it — dates are set per person, when you assign the KPI (on the Assign panel or the Bulk Assign modal). The same KPI can have a different timeline for each assignee. Leaving both dates blank means no deadline.',
+    a: 'Not when creating it — dates are set per person, when you assign the KPI (in a KPI’s Assign block, or the Assign panel / Bulk Assign modal for Skills). The same KPI can have a different timeline for each assignee. Leaving both dates blank means no deadline.',
   },
   {
     q: 'I can no longer update my KPI progress — it just shows a locked message',
@@ -282,15 +282,18 @@ export default function UserGuidePage() {
         <p>
           KPIs &rarr; + Create KPI &rarr; pick a name and a &ldquo;what it measures&rdquo; description from the
           dropdowns (or choose + Add manually to type your own) &rarr; Create KPI. There&rsquo;s no start/end date
-          here anymore — that&rsquo;s set per person when you assign it (see below). You can add milestones right
-          away or later from the KPI&rsquo;s detail page.
+          here anymore — that&rsquo;s set per person when you assign it (see below). Once it&rsquo;s created you can add
+          milestones and assign it right away on the same screen, or come back later via Edit.
         </p>
 
         <h4 className="kpi-comments-heading">Assigning (and setting the timeline)</h4>
         <ul>
-          <li><strong>Single KPI:</strong> click Assign on its row, check everyone it applies to, optionally set a Start Date/End Date for this batch, Save.</li>
-          <li><strong>Multiple KPIs at once:</strong> select up to 5 KPIs, click Bulk assign, pick up to 10 employees, optionally set a shared Start Date/End Date, Assign.</li>
-          <li>The date range is optional — leave it blank for no deadline. Re-opening Assign on people already assigned prefills the dates from their existing assignment, so re-saving doesn&rsquo;t silently clear them.</li>
+          <li><strong>KPIs are assigned milestone by milestone</strong>, in the Milestones section of a KPI&rsquo;s Create/Edit screen — not from the list. Each milestone has its own Assign control: pick the people who should work on <em>that</em> milestone. Adding a new milestone never lands on people already on the KPI; it starts unassigned until you pick someone. Giving someone a milestone puts them on the KPI; taking away their last milestone takes them off it.</li>
+          <li>A KPI with no milestones yet can be assigned as a whole instead (one overall progress each). Anyone assigned that way who isn&rsquo;t on a milestone shows under &ldquo;On this KPI without a milestone&rdquo; once you add milestones, where you can remove them.</li>
+          <li><strong>Leaders</strong> can also open a KPI their Manager created (Edit on its row) to assign its milestones to their own team — its name and milestones are read-only there.</li>
+          <li><strong>Soft/Hard KPI Skill:</strong> still assigned from the list — Assign on its row, or select up to 5 and Bulk assign to up to 10 employees.</li>
+          <li>The date range is optional — leave it blank for no deadline. Dates belong to the person for the whole KPI (shared by all their milestones): they&rsquo;re set for anyone newly added, and people already on the KPI keep theirs unless you change the dates in that save.</li>
+          <li>Removing someone from a milestone deletes their progress on it, so you&rsquo;re asked to confirm.</li>
           <li>The &ldquo;Assigned to&rdquo; count badge shows who&rsquo;s assigned without leaving the list.</li>
         </ul>
 
@@ -304,10 +307,15 @@ export default function UserGuidePage() {
         </p>
 
         <h4 className="kpi-comments-heading">Milestones</h4>
-        <p>From a KPI&rsquo;s detail page, use + Add milestone to break it into steps. Once a KPI has at least one milestone, its overall progress is driven by milestone completion rather than a manual number.</p>
+        <p>On a KPI&rsquo;s Create/Edit screen, use + Add milestone to break it into steps, then assign each one. Once a KPI has at least one milestone, its overall progress is driven by milestone completion rather than a manual number.</p>
 
         <h4 className="kpi-comments-heading">Deleting</h4>
-        <p>Delete on a KPI/Skill removes it and all of its assignments, milestones, and comments — confirmation required, no undo.</p>
+        <p>
+          A <strong>KPI can only be deleted while nobody is assigned to it</strong> — for everyone, Admin included. The
+          Delete button is greyed out on an assigned KPI; to free it up, open Edit and unassign everyone from
+          each milestone (or remove the whole-KPI assignees). Deleting removes the KPI and its milestones — confirmation required, no undo.
+          Soft/Hard KPI Skills still delete with all of their assignments, milestones, and comments.
+        </p>
       </div>
 
       <div className="card">

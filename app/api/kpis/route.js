@@ -3,7 +3,6 @@ import { pool } from '../../../lib/db.js'
 import { withAuth } from '../../../lib/withAuth.js'
 
 const KPI_SELECT = `SELECT k.id, k.skill_id, k.name, k.description,
-  to_char(k.start_date, 'YYYY-MM-DD') AS start_date, to_char(k.end_date, 'YYYY-MM-DD') AS end_date,
   k.status, k.progress_percent, k.notes, k.created_by, k.created_at, k.updated_at,
   s.name AS skill_name, s.type AS skill_type,
   COALESCE(

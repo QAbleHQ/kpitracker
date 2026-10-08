@@ -9,7 +9,7 @@ const STATUS_LABEL = {
   done: 'Done',
 }
 
-export default function KpiAssigneesView({ kpi, assignees, backHref }) {
+export default function KpiAssigneesView({ kpi, assignees, hiddenCount = 0, backHref }) {
   const todayStr = new Date().toISOString().slice(0, 10)
   const avgProgress = assignees.length
     ? Math.round(assignees.reduce((sum, a) => sum + a.progress_percent, 0) / assignees.length)
@@ -24,14 +24,11 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
         </div>
       </div>
 
-      <div className="card">
-        {kpi.description && <p className="kpi-meta">{kpi.description}</p>}
-        {(kpi.start_date || kpi.end_date) && (
-          <p className="kpi-meta">
-            {formatDate(kpi.start_date) || '–'} → {formatDate(kpi.end_date) || '–'}
-          </p>
-        )}
-      </div>
+      {kpi.description && (
+        <div className="card">
+          <p className="kpi-meta">{kpi.description}</p>
+        </div>
+      )}
 
       {assignees.length > 0 && (
         <div className="card detail-stat-row">
@@ -96,7 +93,17 @@ export default function KpiAssigneesView({ kpi, assignees, backHref }) {
             })}
             {assignees.length === 0 && (
               <tr>
-                <td colSpan={5}>Unassigned.</td>
+                <td colSpan={5}>{hiddenCount > 0 ? 'Nobody from your team is assigned.' : 'Unassigned.'}</td>
+              </tr>
+            )}
+            {hiddenCount > 0 && (
+              <tr>
+                <td colSpan={5}>
+                  <span className="kpi-meta">
+                    {assignees.length > 0 ? '+ ' : ''}
+                    {hiddenCount} assigned outside your team
+                  </span>
+                </td>
               </tr>
             )}
           </tbody>
