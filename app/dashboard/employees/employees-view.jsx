@@ -24,7 +24,7 @@ function EmployeeRow({ employee, leaders, managers, onDeleted }) {
   const [error, setError] = useState('')
 
   async function handleDelete() {
-    if (!confirm(`Remove ${employee.name || employee.email}? This deletes their skills and KPIs too.`)) return
+    if (!confirm(`Remove ${employee.name || employee.email}? This deletes their account, skills, and assignments. KPIs they created are kept and move to you.`)) return
     setDeleting(true)
     setError('')
     try {

@@ -100,8 +100,27 @@ export const DELETE = withAuth(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    await pool.query('DELETE FROM users WHERE id = $1', [employeeId])
-    return NextResponse.json({ message: 'Deleted' })
+    // kpis.created_by has no delete rule, so a person who created KPIs can't be removed outright
+    // (it used to surface as a bare 500). Those KPIs usually have other people's progress on them,
+    // so they're handed to whoever is doing the removal instead of being deleted with the account;
+    // everything else tied to the person cascades as before. Done in one transaction.
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const moved = await client.query('UPDATE kpis SET created_by = $1 WHERE created_by = $2', [
+        actor.sub,
+        employeeId,
+      ])
+      await client.query('DELETE FROM users WHERE id = $1', [employeeId])
+      await client.query('COMMIT')
+      return NextResponse.json({ message: 'Deleted', kpisReassigned: moved.rowCount })
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {})
+      console.error(err)
+      return NextResponse.json({ error: 'Could not remove this person' }, { status: 500 })
+    } finally {
+      client.release()
+    }
   },
   { roles: ['leader', 'manager', 'admin'] },
 )

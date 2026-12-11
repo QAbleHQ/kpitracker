@@ -268,7 +268,7 @@ export default function UserGuidePage() {
         </p>
 
         <h4 className="kpi-comments-heading">Removing someone</h4>
-        <p>Employees &rarr; Remove permanently deletes the account, their skill tags, KPI assignments, milestones, and comments — no undo.</p>
+        <p>Employees &rarr; Remove permanently deletes the account, their skill tags, KPI assignments, milestones, and comments — no undo. KPIs the person <em>created</em> are not deleted (other people may have progress on them): ownership moves to whoever removed them.</p>
       </div>
 
       <div className="card">
