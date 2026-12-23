@@ -71,19 +71,35 @@ function SummaryTile({ label, value, hint, tone }) {
   )
 }
 
-export default function MonthlyProgressView({ role, months, leaders, overall, kpiCount, employeeCount, leaderCount, rangeLabel }) {
-  const showLeaderLevel = role !== 'leader'
+export default function MonthlyProgressView({
+  role,
+  months,
+  rangeLabel,
+  overall,
+  kpiCount,
+  managerName,
+  // Staff (leader, manager, admin) view
+  leaders = [],
+  employeeCount,
+  leaderCount,
+  // Employee view: only their own KPIs
+  self,
+  leaderName,
+}) {
+  const isEmployee = role === 'employee'
+  const showLeaderLevel = role === 'manager' || role === 'admin'
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(() => new Set(showLeaderLevel ? leaders.map((l) => `l${l.id}`) : []))
 
   const q = query.trim().toLowerCase()
+  const has = (text) => Boolean(text) && text.toLowerCase().includes(q)
 
   const visible = useMemo(() => {
     if (!q) return leaders
-    const has = (text) => Boolean(text) && text.toLowerCase().includes(q)
     return leaders
       .map((leader) => {
         const leaderHit = has(leader.name) || has(leader.email)
+        const ownKpis = leaderHit ? leader.own.kpis : leader.own.kpis.filter((k) => has(k.name))
         const employees = leader.employees
           .map((employee) => {
             const employeeHit = leaderHit || has(employee.name) || has(employee.email)
@@ -91,10 +107,15 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
             return employeeHit || kpis.length ? { ...employee, kpis } : null
           })
           .filter(Boolean)
-        return leaderHit || employees.length ? { ...leader, employees } : null
+        const showOwn = leaderHit || ownKpis.length > 0
+        if (!showOwn && !employees.length) return null
+        // teamSize keeps the real head count on the row while the list below it is filtered.
+        return { ...leader, teamSize: leader.employees.length, own: showOwn ? { ...leader.own, kpis: ownKpis } : null, employees }
       })
       .filter(Boolean)
   }, [leaders, q])
+
+  const myKpis = isEmployee ? self.kpis.filter((k) => !q || has(k.name)) : []
 
   const isOpen = (key) => Boolean(q) || open.has(key)
   const toggle = (key) =>
@@ -105,59 +126,104 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
       return next
     })
   const expandAll = () =>
-    setOpen(new Set(leaders.flatMap((l) => [`l${l.id}`, ...l.employees.map((e) => `e${e.id}`)])))
+    setOpen(new Set(leaders.flatMap((l) => [`l${l.id}`, `o${l.id}`, ...l.employees.map((e) => `e${e.id}`)])))
   const collapseAll = () => setOpen(new Set())
 
   const refIndex = months.findIndex((m) => m.isCurrent)
   const ref = refIndex >= 0 ? overall[refIndex] : null
   const hasAnyData = overall.some((c) => c.pct != null)
   const employeeDepth = showLeaderLevel ? 1 : 0
-  const employees = (leader) => leader.employees
 
-  const renderEmployee = (employee) => {
-    const key = `e${employee.id}`
-    const kpiLabel = `${employee.kpis.length} KPI${employee.kpis.length === 1 ? '' : 's'}`
-    const expandable = employee.kpis.length > 0
+  const renderKpi = (kpi, depth) => (
+    <Row
+      key={kpi.kpiId}
+      label={kpi.name}
+      sub={[
+        MODULE_LABEL[kpi.kpiType],
+        kpi.startDate || kpi.endDate ? `${formatDate(kpi.startDate) || '–'} → ${formatDate(kpi.endDate) || '–'}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      cells={kpi.months}
+      months={months}
+      depth={depth}
+      kind="kpi"
+    />
+  )
+
+  // One person's row, expandable to their KPIs.
+  const renderPerson = (key, person, label, detail) => {
+    const kpiLabel = `${person.kpis.length} KPI${person.kpis.length === 1 ? '' : 's'}`
+    const expandable = person.kpis.length > 0
     return (
-      <div key={employee.id}>
+      <div key={key}>
         <Row
-          label={<span className="name-tag name-tag-employee">{employee.name || employee.email}</span>}
-          sub={expandable ? `${kpiLabel}${employee.project ? ` · ${employee.project}` : ''}` : 'No KPIs assigned'}
-          cells={employee.months}
+          label={label}
+          sub={[expandable ? kpiLabel : 'No KPIs assigned', detail].filter(Boolean).join(' · ')}
+          cells={person.months}
           months={months}
           depth={employeeDepth}
           kind="employee"
           open={isOpen(key)}
           onToggle={expandable ? () => toggle(key) : undefined}
         />
-        {expandable &&
-          isOpen(key) &&
-          employee.kpis.map((kpi) => (
-            <Row
-              key={kpi.kpiId}
-              label={kpi.name}
-              sub={[
-                MODULE_LABEL[kpi.kpiType],
-                kpi.startDate || kpi.endDate ? `${formatDate(kpi.startDate) || '–'} → ${formatDate(kpi.endDate) || '–'}` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              cells={kpi.months}
-              months={months}
-              depth={employeeDepth + 1}
-              kind="kpi"
-            />
-          ))}
+        {expandable && isOpen(key) && person.kpis.map((kpi) => renderKpi(kpi, employeeDepth + 1))}
       </div>
     )
   }
+
+  // The leader's own KPIs first, then each employee in the team.
+  const renderTeam = (leader) => (
+    <>
+      {leader.own &&
+        renderPerson(
+          `o${leader.id}`,
+          leader.own,
+          <span className="name-tag name-tag-leader">{leader.name || leader.email}</span>,
+          role === 'leader' ? 'Your own KPIs' : "Leader's own KPIs",
+        )}
+      {leader.employees.map((employee) =>
+        renderPerson(
+          `e${employee.id}`,
+          employee,
+          <span className="name-tag name-tag-employee">{employee.name || employee.email}</span>,
+          employee.project,
+        ),
+      )}
+    </>
+  )
+
+  const subject = isEmployee ? 'your KPIs' : 'leader, employee and KPI'
+  const columnLabel = isEmployee ? 'KPI' : showLeaderLevel ? 'Leader / Employee / KPI' : 'Person / KPI'
 
   return (
     <div className="mp-page">
       <div className="content-header">
         <h1>Monthly Progress</h1>
-        <p className="kpi-meta">{rangeLabel} &middot; month-end progress by {showLeaderLevel ? 'leader, employee and KPI' : 'employee and KPI'}</p>
+        <p className="kpi-meta">
+          {rangeLabel} &middot; month-end progress {isEmployee ? 'of' : 'by'} {subject}
+        </p>
       </div>
+
+      {/* Admin sees many managers, so theirs is shown on each leader's row instead. */}
+      {role !== 'admin' && (
+        <div className="mp-people">
+          <span>
+            <span className="mp-people-role">Manager</span> {managerName || 'Not assigned'}
+            {role === 'manager' && ' (you)'}
+          </span>
+          {isEmployee && (
+            <span>
+              <span className="mp-people-role">Leader</span> {leaderName || 'Not assigned'}
+            </span>
+          )}
+          {role === 'leader' && (
+            <span>
+              <span className="mp-people-role">Leader</span> {leaders[0]?.name || leaders[0]?.email} (you)
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="mp-summary">
         <SummaryTile
@@ -171,18 +237,20 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
           hint={ref && ref.delta != null ? 'points, average per KPI' : 'Shown from the second month'}
           tone={ref && ref.delta != null ? (ref.delta > 0 ? 'up' : ref.delta < 0 ? 'down' : null) : null}
         />
-        <SummaryTile label="KPIs tracked" value={kpiCount} hint="assignments in scope" />
-        <SummaryTile
-          label={showLeaderLevel ? 'People' : 'Employees'}
-          value={showLeaderLevel ? leaderCount + employeeCount : employeeCount}
-          hint={showLeaderLevel ? `${leaderCount} leaders · ${employeeCount} employees` : 'in your team'}
-        />
+        <SummaryTile label="KPIs tracked" value={kpiCount} hint={isEmployee ? 'assigned to you' : 'assignments in scope'} />
+        {!isEmployee && (
+          <SummaryTile
+            label={showLeaderLevel ? 'People' : 'Employees'}
+            value={showLeaderLevel ? leaderCount + employeeCount : employeeCount}
+            hint={showLeaderLevel ? `${leaderCount} leaders · ${employeeCount} employees` : 'in your team'}
+          />
+        )}
       </div>
 
       {!hasAnyData && (
         <div className="mp-banner">
           <strong>No monthly data yet.</strong> Progress is recorded every time it changes; the first month ({months[0].label}) fills in
-          once it begins, and each month after that adds a column.
+          once it begins, and each month after that fills in too.
         </div>
       )}
 
@@ -190,18 +258,20 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
         <input
           type="search"
           className="mp-search"
-          placeholder={showLeaderLevel ? 'Search leader, employee or KPI' : 'Search employee or KPI'}
+          placeholder={isEmployee ? 'Search KPI' : showLeaderLevel ? 'Search leader, employee or KPI' : 'Search employee or KPI'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="mp-toolbar-actions">
-          <button type="button" className="secondary" onClick={expandAll} disabled={Boolean(q)}>
-            Expand all
-          </button>
-          <button type="button" className="secondary" onClick={collapseAll} disabled={Boolean(q)}>
-            Collapse all
-          </button>
-        </div>
+        {!isEmployee && (
+          <div className="mp-toolbar-actions">
+            <button type="button" className="secondary" onClick={expandAll} disabled={Boolean(q)}>
+              Expand all
+            </button>
+            <button type="button" className="secondary" onClick={collapseAll} disabled={Boolean(q)}>
+              Collapse all
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="mp-legend">
@@ -219,7 +289,7 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
 
       <div className="mp-scroll" style={{ '--mp-cols': months.length }}>
         <div className="mp-row mp-head">
-          <span className="mp-label">{showLeaderLevel ? 'Leader / Employee / KPI' : 'Employee / KPI'}</span>
+          <span className="mp-label">{columnLabel}</span>
           {months.map((m) => (
             <span
               key={m.key}
@@ -231,29 +301,43 @@ export default function MonthlyProgressView({ role, months, leaders, overall, kp
           ))}
         </div>
 
-        {visible.length === 0 && <p className="mp-none">{q ? `Nothing matches “${query}”.` : 'No employees to show yet.'}</p>}
-
-        {showLeaderLevel
-          ? visible.map((leader) => {
-              const key = `l${leader.id}`
-              return (
-                <div key={leader.id} className="mp-group">
-                  <Row
-                    label={<span className="name-tag name-tag-leader">{leader.name || leader.email}</span>}
-                    sub={`${leader.employees.length} employee${leader.employees.length === 1 ? '' : 's'}`}
-                    cells={leader.months}
-                    months={months}
-                    depth={0}
-                    kind="leader"
-                    open={isOpen(key)}
-                    onToggle={() => toggle(key)}
-                  />
-                  {isOpen(key) && employees(leader).map(renderEmployee)}
-                  {isOpen(key) && leader.employees.length === 0 && <p className="mp-none">No employees yet.</p>}
-                </div>
-              )
-            })
-          : visible.flatMap((leader) => leader.employees).map(renderEmployee)}
+        {isEmployee ? (
+          <>
+            {!q && self.kpis.length > 0 && (
+              <Row label="All my KPIs" sub="Average" cells={self.months} months={months} depth={0} kind="leader" />
+            )}
+            {myKpis.map((kpi) => renderKpi(kpi, 1))}
+            {myKpis.length === 0 && <p className="mp-none">{q ? `Nothing matches “${query}”.` : 'No KPIs assigned to you yet.'}</p>}
+          </>
+        ) : (
+          <>
+            {visible.length === 0 && <p className="mp-none">{q ? `Nothing matches “${query}”.` : 'No employees to show yet.'}</p>}
+            {showLeaderLevel
+              ? visible.map((leader) => {
+                  const key = `l${leader.id}`
+                  const count = leader.teamSize ?? leader.employees.length
+                  const size = `${count} employee${count === 1 ? '' : 's'}`
+                  return (
+                    <div key={leader.id} className="mp-group">
+                      <Row
+                        label={<span className="name-tag name-tag-leader">{leader.name || leader.email}</span>}
+                        sub={[role === 'admin' && leader.managerName ? `Manager: ${leader.managerName}` : null, `Team average · ${size}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        cells={leader.months}
+                        months={months}
+                        depth={0}
+                        kind="leader"
+                        open={isOpen(key)}
+                        onToggle={() => toggle(key)}
+                      />
+                      {isOpen(key) && renderTeam(leader)}
+                    </div>
+                  )
+                })
+              : visible.map((leader) => <div key={leader.id}>{renderTeam(leader)}</div>)}
+          </>
+        )}
       </div>
     </div>
   )

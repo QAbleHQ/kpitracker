@@ -41,6 +41,7 @@ const NAV_ITEMS = {
   ],
   employee: [
     { href: '/dashboard', label: 'My KPIs' },
+    { href: '/dashboard/monthly-progress', label: 'Monthly Progress' },
     { href: '/dashboard/skillsets', label: 'Skillsets' },
     { href: '/dashboard/guide', label: 'User Guide' },
   ],
