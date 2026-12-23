@@ -4,12 +4,7 @@ import Link from 'next/link'
 import { RadialProgress } from '../animated-progress.jsx'
 import StarRating from '../star-rating.jsx'
 import EmployeeSkillsButton from '../employee-skills-modal.jsx'
-
-const STATUS_LABEL = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-}
+import AssignmentStatusBadge from '../assignment-status-badge.jsx'
 
 const MODULE_LABELS = { general: 'KPIs', soft: 'Soft KPI Skill', hard: 'Hard KPI Skill' }
 
@@ -30,7 +25,6 @@ function ModuleBadges({ modules }) {
 }
 
 function LeaderCard({ leader }) {
-  const todayStr = new Date().toISOString().slice(0, 10)
   return (
     <div className="card leader-card">
       <div className="leader-card-header">
@@ -60,16 +54,11 @@ function LeaderCard({ leader }) {
             </thead>
             <tbody>
               {leader.kpis.map((kpi) => {
-                const ended = Boolean(kpi.endDate) && kpi.endDate < todayStr
                 return (
                   <tr key={kpi.id}>
                     <td className="name-cell">{kpi.name}</td>
                     <td>
-                      {ended && kpi.status !== 'done' ? (
-                        <span className="badge ended">Ended</span>
-                      ) : (
-                        <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
-                      )}
+                      <AssignmentStatusBadge status={kpi.status} endDate={kpi.endDate} />
                     </td>
                     <td>{kpi.progressPercent}%</td>
                     <td>

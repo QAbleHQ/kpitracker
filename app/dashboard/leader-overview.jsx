@@ -1,5 +1,6 @@
 import { RadialProgress, CountUp } from './animated-progress.jsx'
 import SkilledEmployees from './skilled-employees.jsx'
+import { CompletionTiles, CompletionChips } from './completion-stats.jsx'
 
 const MODULES = [
   { key: 'general', label: 'KPIs' },
@@ -16,6 +17,7 @@ export default function LeaderOverview({
   softProgress,
   hardProgress,
   skilledEmployees,
+  completion,
 }) {
   const moduleStats = { general: kpiProgress, soft: softProgress, hard: hardProgress }
 
@@ -49,6 +51,21 @@ export default function LeaderOverview({
           </div>
         </div>
       </div>
+
+      <h3 className="section-heading">Completed &amp; incomplete</h3>
+      <div className="stat-grid">
+        <CompletionTiles completed={completion.completed} incomplete={completion.incomplete} />
+      </div>
+      {completion.byEmployee.length > 0 && (
+        <div className="card completion-card">
+          {completion.byEmployee.map((employee) => (
+            <div className="completion-row" key={employee.id}>
+              <span className="name-tag name-tag-employee">{employee.name}</span>
+              <CompletionChips completed={employee.completed} incomplete={employee.incomplete} />
+            </div>
+          ))}
+        </div>
+      )}
 
       <h3 className="section-heading">Progress by module</h3>
       <div className="overview-module-grid">

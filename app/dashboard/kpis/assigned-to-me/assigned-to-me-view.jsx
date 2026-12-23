@@ -1,10 +1,5 @@
 import Link from 'next/link'
-
-const STATUS_LABEL = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-}
+import AssignmentStatusBadge from '../../assignment-status-badge.jsx'
 
 export default function AssignedToMeView({ kpis }) {
   return (
@@ -29,9 +24,7 @@ export default function AssignedToMeView({ kpis }) {
                 <td>{kpi.name}</td>
                 <td>{kpi.created_by_name || kpi.created_by_email}</td>
                 <td>
-                  <span className={`badge ${kpi.status}`}>
-                    {STATUS_LABEL[kpi.status]} · {kpi.progress_percent}%
-                  </span>
+                  <AssignmentStatusBadge status={kpi.status} endDate={kpi.end_date} suffix={` · ${kpi.progress_percent}%`} />
                 </td>
                 <td className="actions-cell">
                   <Link href={`/dashboard/kpis/${kpi.id}`}>

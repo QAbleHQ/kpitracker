@@ -1,5 +1,6 @@
 import { AnimatedBar, RadialProgress } from './animated-progress.jsx'
 import SkilledEmployees from './skilled-employees.jsx'
+import { CompletionTiles, CompletionChips } from './completion-stats.jsx'
 
 const MODULE_LABELS = { general: 'KPIs', soft: 'Soft KPI Skill', hard: 'Hard KPI Skill' }
 
@@ -19,11 +20,12 @@ function ModuleBadges({ modules }) {
   )
 }
 
-function TopEmployees({ employees }) {
-  if (employees.length === 0) return null
+function TopEmployees({ employees, month }) {
   return (
     <div className="card top-employees-card">
-      <h3>Top 10 Employees</h3>
+      <h3>Top 10 Employees &middot; {month}</h3>
+      <p className="kpi-meta">Average progress on assignments ending this month. Resets on the 1st.</p>
+      {employees.length === 0 && <p className="kpi-meta">No assignments end this month.</p>}
       <div className="leaderboard">
         {employees.map((employee, index) => (
           <div className="leaderboard-row" key={employee.id}>
@@ -33,7 +35,8 @@ function TopEmployees({ employees }) {
             <div className="leaderboard-info">
               <div className="kpi-title">{employee.name || employee.email}</div>
               <div className="kpi-meta">
-                {employee.leaderName} &middot; {employee.project || 'No project'}
+                {employee.leaderName}
+                {employee.project ? <> &middot; {employee.project}</> : null}
               </div>
             </div>
             <div className="leaderboard-progress">
@@ -47,7 +50,7 @@ function TopEmployees({ employees }) {
   )
 }
 
-export default function ManagerView({ user, leaders, totals, topEmployees, skilledEmployees }) {
+export default function ManagerView({ user, leaders, totals, topEmployees, topEmployeesMonth, skilledEmployees }) {
   return (
     <div>
       <div className="content-header">
@@ -76,13 +79,14 @@ export default function ManagerView({ user, leaders, totals, topEmployees, skill
           <span className="stat-value">{totals.modules.hard.count}</span>
           <span className="stat-label">Hard KPI Skill</span>
         </div>
+        <CompletionTiles completed={totals.completedCount} incomplete={totals.incompleteCount} />
         <div className="stat-tile stat-tile-radial">
           <RadialProgress value={totals.avgProgress} size={56} strokeWidth={5} />
           <span className="stat-label">Overall progress</span>
         </div>
       </div>
 
-      <TopEmployees employees={topEmployees} />
+      <TopEmployees employees={topEmployees} month={topEmployeesMonth} />
 
       <SkilledEmployees fourStar={skilledEmployees?.fourStar} fiveStar={skilledEmployees?.fiveStar} />
 
@@ -100,6 +104,7 @@ export default function ManagerView({ user, leaders, totals, topEmployees, skill
                 {leader.kpiCount === 1 ? '' : 's'}
               </p>
               <ModuleBadges modules={leader.modules} />
+              <CompletionChips completed={leader.completedCount} incomplete={leader.incompleteCount} />
               {leader.ownKpis.kpiCount > 0 && (
                 <div className="leader-own-progress">
                   <span className="kpi-meta">
@@ -127,6 +132,7 @@ export default function ManagerView({ user, leaders, totals, topEmployees, skill
                 <span className="badge">{employee.avgProgress}% avg progress</span>
               </div>
               <ModuleBadges modules={employee.modules} />
+              <CompletionChips completed={employee.completedCount} incomplete={employee.incompleteCount} />
             </div>
           ))}
           {leader.employees.length === 0 && <p className="kpi-meta">No employees yet.</p>}

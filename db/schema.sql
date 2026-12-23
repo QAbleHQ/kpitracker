@@ -186,3 +186,38 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
 ALTER TABLE kpi_assignments ADD COLUMN IF NOT EXISTS end_date DATE;
+
+-- Month-by-month progress tracking. One row each time an assignment is created or its progress
+-- changes, written by a trigger so every code path (manual progress, milestone recompute, bulk
+-- assign) is covered without touching the app code. History starts when this was added: each
+-- existing assignment gets one baseline row holding its progress at that moment. Removing an
+-- assignment removes its history.
+CREATE TABLE IF NOT EXISTS progress_history (
+  id BIGSERIAL PRIMARY KEY,
+  kpi_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  progress_percent SMALLINT NOT NULL,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (kpi_id, user_id) REFERENCES kpi_assignments(kpi_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_progress_history_user ON progress_history(user_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_progress_history_assignment ON progress_history(kpi_id, user_id, recorded_at);
+
+CREATE OR REPLACE FUNCTION record_progress_history() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'INSERT' OR NEW.progress_percent IS DISTINCT FROM OLD.progress_percent THEN
+    INSERT INTO progress_history (kpi_id, user_id, progress_percent) VALUES (NEW.kpi_id, NEW.user_id, NEW.progress_percent);
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_record_progress_history ON kpi_assignments;
+CREATE TRIGGER trg_record_progress_history
+  AFTER INSERT OR UPDATE OF progress_percent ON kpi_assignments
+  FOR EACH ROW EXECUTE FUNCTION record_progress_history();
+
+INSERT INTO progress_history (kpi_id, user_id, progress_percent)
+SELECT ka.kpi_id, ka.user_id, ka.progress_percent
+FROM kpi_assignments ka
+WHERE NOT EXISTS (SELECT 1 FROM progress_history ph WHERE ph.kpi_id = ka.kpi_id AND ph.user_id = ka.user_id);

@@ -2,15 +2,9 @@ import Link from 'next/link'
 import BackButton from '../../back-button.jsx'
 import { AnimatedBar, RadialProgress } from '../../animated-progress.jsx'
 import { formatDate } from '../../../../lib/date.js'
-
-const STATUS_LABEL = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-}
+import AssignmentStatusBadge from '../../assignment-status-badge.jsx'
 
 export default function KpiAssigneesView({ kpi, assignees, hiddenCount = 0, backHref }) {
-  const todayStr = new Date().toISOString().slice(0, 10)
   const avgProgress = assignees.length
     ? Math.round(assignees.reduce((sum, a) => sum + a.progress_percent, 0) / assignees.length)
     : 0
@@ -55,7 +49,6 @@ export default function KpiAssigneesView({ kpi, assignees, hiddenCount = 0, back
           </thead>
           <tbody>
             {assignees.map((a) => {
-              const ended = Boolean(a.end_date) && a.end_date < todayStr
               return (
                 <tr key={a.id}>
                   <td className="name-cell">{a.name || a.email}</td>
@@ -69,11 +62,7 @@ export default function KpiAssigneesView({ kpi, assignees, hiddenCount = 0, back
                     )}
                   </td>
                   <td>
-                    {ended && a.status !== 'done' ? (
-                      <span className="badge ended">Ended</span>
-                    ) : (
-                      <span className={`badge ${a.status}`}>{STATUS_LABEL[a.status]}</span>
-                    )}
+                    <AssignmentStatusBadge status={a.status} endDate={a.end_date} />
                   </td>
                   <td>
                     <div className="table-progress-cell">

@@ -40,7 +40,38 @@ async function loadLeaderOverview(leaderId) {
     ? Math.round(moduleAverages.reduce((sum, avg) => sum + avg, 0) / moduleAverages.length)
     : 0
 
-  return { employeeCount, totalKpis, overallAvgProgress, kpiProgress: stats.general, softProgress: stats.soft, hardProgress: stats.hard }
+  const completionResult = await pool.query(
+    `SELECT u.id, u.name, u.email,
+            COUNT(ka.kpi_id) FILTER (WHERE ka.status = 'done') AS completed,
+            COUNT(ka.kpi_id) FILTER (WHERE ka.status <> 'done' AND ka.end_date < CURRENT_DATE) AS incomplete
+     FROM users u
+     LEFT JOIN kpi_assignments ka ON ka.user_id = u.id
+     WHERE u.leader_id = $1
+     GROUP BY u.id, u.name, u.email
+     ORDER BY u.name`,
+    [leaderId],
+  )
+  const completionByEmployee = completionResult.rows.map((r) => ({
+    id: r.id,
+    name: r.name || r.email,
+    completed: Number(r.completed),
+    incomplete: Number(r.incomplete),
+  }))
+  const completion = {
+    completed: completionByEmployee.reduce((sum, e) => sum + e.completed, 0),
+    incomplete: completionByEmployee.reduce((sum, e) => sum + e.incomplete, 0),
+    byEmployee: completionByEmployee,
+  }
+
+  return {
+    employeeCount,
+    totalKpis,
+    overallAvgProgress,
+    kpiProgress: stats.general,
+    softProgress: stats.soft,
+    hardProgress: stats.hard,
+    completion,
+  }
 }
 
 // scopeSql/params restrict which employees count -- 'true'/[] for org-wide (admin), a leader_id
@@ -120,7 +151,10 @@ async function loadManagerData(managerId) {
   let assignments = []
   if (employeeIds.length > 0 || leaderIds.length > 0) {
     const assignmentsResult = await pool.query(
-      `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, k.kpi_type
+      `SELECT ka.user_id, ka.kpi_id, ka.status, ka.progress_percent, k.kpi_type,
+              (ka.end_date IS NOT NULL AND ka.end_date < CURRENT_DATE AND ka.status <> 'done') AS incomplete,
+              (ka.end_date >= date_trunc('month', CURRENT_DATE)
+                 AND ka.end_date < date_trunc('month', CURRENT_DATE) + interval '1 month') AS due_this_month
        FROM kpi_assignments ka
        JOIN kpis k ON k.id = ka.kpi_id
        WHERE ka.user_id = ANY($1)`,
@@ -154,9 +188,18 @@ async function loadManagerData(managerId) {
   }
 
   const leaderNameById = new Map(leadersResult.rows.map((l) => [l.id, l.name || l.email]))
-  // Stable sort (ties keep the original name-ascending order from the query above) descending
-  // by avg progress, capped to the top 10.
-  const topEmployees = [...employees]
+  // Monthly leaderboard: only assignments whose end date falls in the current calendar month
+  // count, so it starts fresh on the 1st (that month's assignments replace last month's). People
+  // with nothing due this month are left out. Stable sort (ties keep the name-ascending order
+  // from the query above) descending by avg progress, capped to the top 10.
+  const topEmployees = employees
+    .map((employee) => {
+      const monthly = summarizeAssignments(
+        assignments.filter((a) => a.user_id === employee.id && a.due_this_month),
+      )
+      return { ...employee, avgProgress: monthly.avgProgress, monthlyKpiCount: monthly.kpiCount }
+    })
+    .filter((employee) => employee.monthlyKpiCount > 0)
     .sort((a, b) => b.avgProgress - a.avgProgress)
     .slice(0, 10)
     .map((employee) => ({ ...employee, leaderName: leaderNameById.get(employee.leader_id) || 'Unassigned' }))
@@ -200,6 +243,13 @@ export default async function DashboardPage() {
           [user.id],
         )
   return (
-    <ManagerView user={user} leaders={leaders} totals={totals} topEmployees={topEmployees} skilledEmployees={skilledEmployees} />
+    <ManagerView
+      user={user}
+      leaders={leaders}
+      totals={totals}
+      topEmployees={topEmployees}
+      topEmployeesMonth={new Date().toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
+      skilledEmployees={skilledEmployees}
+    />
   )
 }

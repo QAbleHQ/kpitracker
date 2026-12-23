@@ -6,6 +6,7 @@ import CommentsThread from '../../comments-thread.jsx'
 import BackButton from '../../back-button.jsx'
 import { AnimatedBar, RadialProgress } from '../../animated-progress.jsx'
 import { formatDate } from '../../../../lib/date.js'
+import AssignmentStatusBadge from '../../assignment-status-badge.jsx'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -209,7 +210,7 @@ export default function KpiDetailView({ kpi, milestones, currentUser, backHref }
           <BackButton href={backHref} />
           <div className="detail-title-row">
             <h1>{kpi.name}</h1>
-            <span className={`badge ${displayStatus}`}>{STATUS_LABEL[displayStatus]}</span>
+            <AssignmentStatusBadge status={displayStatus} endDate={kpi.end_date} />
             {MODULE_LABEL[kpi.kpi_type] && (
               <span className={`module-badge module-badge-${kpi.kpi_type}`}>{MODULE_LABEL[kpi.kpi_type]}</span>
             )}

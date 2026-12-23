@@ -4,12 +4,7 @@ import Link from 'next/link'
 import { AnimatedBar, RadialProgress } from './animated-progress.jsx'
 import StarRating from './star-rating.jsx'
 import { formatDate } from '../../lib/date.js'
-
-const STATUS_LABEL = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-}
+import AssignmentStatusBadge from './assignment-status-badge.jsx'
 
 const TYPE_GROUPS = [
   { key: 'general', label: 'KPIs', match: (kpiType) => kpiType == null },
@@ -53,7 +48,7 @@ function KpiTypeTable({ typeGroup, kpis }) {
                     : '—'}
                 </td>
                 <td>
-                  <span className={`badge ${kpi.status}`}>{STATUS_LABEL[kpi.status]}</span>
+                  <AssignmentStatusBadge status={kpi.status} endDate={kpi.end_date} />
                 </td>
                 <td>
                   <div className="table-progress-cell">

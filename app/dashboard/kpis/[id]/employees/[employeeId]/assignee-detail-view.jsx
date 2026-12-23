@@ -6,6 +6,7 @@ import CommentsThread from '../../../../comments-thread.jsx'
 import BackButton from '../../../../back-button.jsx'
 import { AnimatedBar, RadialProgress } from '../../../../animated-progress.jsx'
 import { formatDate } from '../../../../../../lib/date.js'
+import AssignmentStatusBadge from '../../../../assignment-status-badge.jsx'
 
 const STATUS_LABEL = {
   not_started: 'Not started',
@@ -133,7 +134,7 @@ export default function AssigneeDetailView({ kpi, assignment, milestones, curren
           <>
             <AnimatedBar value={assignment.progress_percent} />
             <div className="detail-progress-header">
-              <span className={`badge ${assignment.status}`}>{STATUS_LABEL[assignment.status]}</span>
+              <AssignmentStatusBadge status={assignment.status} endDate={kpi.end_date} />
               <span className="table-progress-value">{assignment.progress_percent}%</span>
             </div>
           </>

@@ -5,12 +5,7 @@ import Link from 'next/link'
 import { RadialProgress } from '../animated-progress.jsx'
 import { ActivityButton, ActivityModal } from '../activity-modal.jsx'
 import { formatDate } from '../../../lib/date.js'
-
-const STATUS_LABEL = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  done: 'Done',
-}
+import AssignmentStatusBadge from '../assignment-status-badge.jsx'
 
 const TYPE_GROUPS = [
   { key: 'general', label: 'KPIs', match: (kpiType) => kpiType == null },
@@ -64,7 +59,6 @@ function avgOf(rows) {
 
 function EmployeeTypeTable({ typeGroup, rows, employeeId }) {
   if (rows.length === 0) return null
-  const todayStr = new Date().toISOString().slice(0, 10)
   return (
     <div className="assignment-type-block">
       <span className={`module-badge module-badge-${typeGroup.key}`}>{typeGroup.label}</span>
@@ -81,7 +75,6 @@ function EmployeeTypeTable({ typeGroup, rows, employeeId }) {
           </thead>
           <tbody>
             {rows.map((row) => {
-              const ended = Boolean(row.end_date) && row.end_date < todayStr
               return (
                 <tr key={row.kpi_id}>
                   <td>{row.kpi_name}</td>
@@ -89,11 +82,7 @@ function EmployeeTypeTable({ typeGroup, rows, employeeId }) {
                     <span className="kpi-meta">{formatDate(row.end_date) || '—'}</span>
                   </td>
                   <td>
-                    {ended && row.status !== 'done' ? (
-                      <span className="badge ended">Ended</span>
-                    ) : (
-                      <span className={`badge ${row.status}`}>{STATUS_LABEL[row.status]}</span>
-                    )}
+                    <AssignmentStatusBadge status={row.status} endDate={row.end_date} />
                   </td>
                   <td>{row.progress_percent}%</td>
                   <td>
