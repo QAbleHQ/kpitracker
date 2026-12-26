@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KPI Progress Manager — track team goals, month by month</title>
+  <meta name="description" content="Set KPIs, assign milestones to the right people and follow progress month by month, from employee to leader to manager.">
+  <style>
+    :root {
+      --ink: #0f172a;
+      --ink-soft: #5b6578;
+      --paper: #f7f8fc;
+      --panel: #ffffff;
+      --line: #e6e9f2;
+      --accent: #4f6bff;
+      --accent-ink: #3546c2;
+      --accent-soft: #eef1ff;
+      --success: #0f7a37;
+      --success-soft: #eafbef;
+      --danger: #c62828;
+      --danger-soft: #feedec;
+      --gold: #d4a017;
+      --navy: #0b1120;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    a { color: inherit; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+    header { background: var(--navy); color: #e5e7f0; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding: 18px 0; }
+    .brand { font-weight: 700; font-size: 17px; }
+    .brand span { color: var(--gold); }
+    nav ul { display: flex; gap: 22px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+    nav a { text-decoration: none; color: #b8bfd3; }
+    nav a:hover, nav a:focus-visible { color: #fff; }
+
+    .hero { padding: 64px 0 76px; text-align: center; }
+    h1 { margin: 0 auto 18px; max-width: 760px; font-size: clamp(32px, 5.5vw, 50px); line-height: 1.15; letter-spacing: -0.02em; }
+    .hero p { margin: 0 auto 30px; max-width: 620px; font-size: 18px; color: #b8bfd3; }
+    .button {
+      display: inline-block; padding: 12px 24px; border-radius: 10px;
+      background: var(--gold); color: #1b1503; font-weight: 700; text-decoration: none;
+    }
+
+    section { padding: 60px 0; }
+    h2 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.01em; text-align: center; }
+    .lead { margin: 0 auto 34px; max-width: 600px; text-align: center; color: var(--ink-soft); }
+
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+    .card h3 { margin: 0 0 6px; font-size: 17px; }
+    .card p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+
+    .roles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .roles .card { border-top: 3px solid var(--accent); }
+    .roles ul { margin: 10px 0 0; padding-left: 18px; color: var(--ink-soft); font-size: 15px; }
+
+    .table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+    table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 13px 16px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); }
+    th:first-child, td:first-child { text-align: left; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .pill { display: inline-block; min-width: 54px; padding: 4px 9px; border-radius: 8px; font-weight: 700; background: var(--accent-soft); color: var(--accent-ink); }
+    .pill.done { background: var(--success-soft); color: var(--success); }
+    .badge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 12px; font-weight: 600; }
+    .note { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--ink-soft); }
+
+    .steps { counter-reset: step; }
+    .steps .card::before {
+      counter-increment: step; content: counter(step);
+      display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 12px;
+      border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px;
+    }
+
+    footer { padding: 28px 0; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--ink-soft); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Main">
+        <div class="brand">KPI <span>Progress Manager</span></div>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#roles">Roles</a></li>
+          <li><a href="#monthly">Monthly view</a></li>
+        </ul>
+      </nav>
+      <div class="hero">
+        <h1>See how every goal is moving, month by month</h1>
+        <p>Set KPIs, assign milestones to the right people and follow progress from each employee up to their leader and manager.</p>
+        <a class="button" href="#features">See what it does</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="features">
+      <div class="wrap">
+        <h2>Features</h2>
+        <p class="lead">One place for goals, progress and feedback.</p>
+        <div class="grid">
+          <div class="card"><h3>KPIs and skill goals</h3><p>Track general KPIs, soft skill goals and hard skill goals, each with its own progress.</p></div>
+          <div class="card"><h3>Milestone-wise assignment</h3><p>Break a KPI into milestones and give each one to the people it applies to, not to everyone.</p></div>
+          <div class="card"><h3>Personal progress</h3><p>People who share a KPI each keep their own status, percentage and notes.</p></div>
+          <div class="card"><h3>Overdue at a glance</h3><p>Work that passes its end date without being done is marked Incomplete in red.</p></div>
+          <div class="card"><h3>Comments and notifications</h3><p>Discuss a KPI with one person in their own thread, and get notified about updates.</p></div>
+          <div class="card"><h3>Dashboards</h3><p>Completed and incomplete counts, plus the top employees for the current month.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="roles">
+      <div class="wrap">
+        <h2>Built around your team structure</h2>
+        <p class="lead">Each role sees what it needs.</p>
+        <div class="grid roles">
+          <div class="card"><h3>Employee</h3><ul><li>Updates progress on assigned work</li><li>Sees their own monthly progress</li><li>Comments on their KPIs</li></ul></div>
+          <div class="card"><h3>Leader</h3><ul><li>Creates KPIs and milestones</li><li>Assigns work to their employees</li><li>Follows team progress</li></ul></div>
+          <div class="card"><h3>Manager</h3><ul><li>Assigns KPIs to their leaders</li><li>Compares progress by team</li><li>Sees completed and incomplete counts</li></ul></div>
+          <div class="card"><h3>Admin</h3><ul><li>Manages people and roles</li><li>Sees the whole organization</li><li>Manages the skills list</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="monthly">
+      <div class="wrap">
+        <h2>Monthly progress</h2>
+        <p class="lead">A long KPI is easier to manage when you can see what changed each month.</p>
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr><th scope="col">Employee / KPI</th><th scope="col">Jan</th><th scope="col">Feb</th><th scope="col">Mar</th><th scope="col">Apr</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Employee A · Automation coverage</td><td><span class="pill">20%</span></td><td><span class="pill">45%</span></td><td><span class="pill">70%</span></td><td><span class="pill done">100%</span></td></tr>
+              <tr><td>Employee B · Client communication</td><td><span class="pill">35%</span></td><td><span class="pill">50%</span></td><td><span class="pill">65%</span></td><td><span class="pill">80%</span></td></tr>
+              <tr><td>Employee C · Git practices <span class="badge">Incomplete</span></td><td><span class="pill">10%</span></td><td><span class="pill">25%</span></td><td><span class="pill">40%</span></td><td><span class="pill">40%</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">Illustration with sample data.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>How it works</h2>
+        <p class="lead">Three steps from goal to review.</p>
+        <div class="grid steps">
+          <div class="card"><h3>Create the KPI</h3><p>Describe the goal and split it into milestones.</p></div>
+          <div class="card"><h3>Assign the work</h3><p>Choose who takes each milestone and set the start and end dates.</p></div>
+          <div class="card"><h3>Follow progress</h3><p>People update their percentage and you review it month by month.</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">KPI Progress Manager</div>
+  </footer>
+</body>
+</html>
